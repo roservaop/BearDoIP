@@ -63,8 +63,8 @@ public partial class ExpertView : UserControl, IFeatureView
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
-        var addr = HexUtil.ParseInt(TxtAddr.Text);
-        if (addr < 0) { Append("Adresă invalidă (ex: 0x10 sau 0x7E8)."); return; }
+        var addr = HexUtil.ParseAddr(TxtAddr.Text);
+        if (addr < 0) { Append("Adresă invalidă (ex: 0x10, 0x7E8 sau 0x7E0/0x7E8)."); return; }
         byte[] req;
         try { req = HexUtil.Parse(TxtReq.Text); }
         catch (FormatException ex) { Append(ex.Message); return; }

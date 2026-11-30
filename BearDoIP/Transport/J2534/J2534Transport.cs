@@ -7,7 +7,9 @@ namespace BearDoIP.Transport.J2534;
 /// </summary>
 public sealed unsafe class J2534Transport : IUdsTransport
 {
+    private const uint CAN = 5;
     private const uint ISO15765 = 6;
+    private const uint PASS_FILTER = 1;
     private const uint CAN_29BIT_ID = 0x0100;
     private const uint ISO15765_FRAME_PAD = 0x40;
     private const uint FLOW_CONTROL_FILTER = 3;
@@ -36,13 +38,38 @@ public sealed unsafe class J2534Transport : IUdsTransport
     public bool Open()
     {
         var rc = _n.PassThruOpen(IntPtr.Zero, out _dev);
-        if (rc != 0) { LastError = $"PassThruOpen a eșuat (cod {rc}). Adaptorul e conectat la PC?"; return false; }
+        if (rc != 0) { LastError = $"PassThruOpen: {ErrorText(rc)}"; return false; }
         _opened = true;
-        rc = _n.PassThruConnect(_dev, ISO15765, _is29 ? CAN_29BIT_ID : 0u, 500000, out _chan);
-        if (rc != 0) { LastError = $"PassThruConnect ISO15765 a eșuat (cod {rc})."; return false; }
+        return ConnectIso();
+    }
+
+    private bool ConnectIso()
+    {
+        var rc = _n.PassThruConnect(_dev, ISO15765, _is29 ? CAN_29BIT_ID : 0u, 500000, out _chan);
+        if (rc != 0) { LastError = $"PassThruConnect ISO15765: {ErrorText(rc)}"; return false; }
         _connected = true;
+        _hasFilter = false;
         return true;
     }
+
+    /// <summary>J2534-1 04.04 status codes in plain words.</summary>
+    public static string ErrorText(int rc) => rc switch
+    {
+        0x01 => "funcție nesuportată de driver (cod 1)",
+        0x02 => "canal invalid (cod 2)",
+        0x03 => "protocol nesuportat (cod 3)",
+        0x06 => "flaguri invalide (cod 6)",
+        0x07 => "eroare nespecificată a driverului (cod 7)",
+        0x08 => "adaptorul nu este conectat / nu e configurat în DDC (cod 8)",
+        0x09 => "timeout (cod 9)",
+        0x0C => "limită depășită — prea multe filtre/canale (cod 12)",
+        0x0E => "adaptorul e folosit de alt program (ESI, Xentry, DDC) (cod 14)",
+        0x10 => "buffer gol (cod 16)",
+        0x14 => "canal deja folosit — pinii sunt ocupați de alt canal (cod 20)",
+        0x17 => "lipsește filtrul de flow control (cod 23)",
+        0x19 => "viteză CAN invalidă (cod 25)",
+        _ => $"cod {rc}",
+    };
 
     public void SetTarget(int ecuAddress, bool is29bit = true)
     {
@@ -52,10 +79,15 @@ public sealed unsafe class J2534Transport : IUdsTransport
             _reqId = unchecked((int)(0x18DA00F1 | (uint)(sa << 8)));
             _respId = unchecked((int)(0x18DAF100 | (uint)sa));
         }
+        else if (ecuAddress > 0xFFFF)
+        {
+            _reqId = ecuAddress >> 16;     // pair found by ScanCan11 (OEM ids, e.g. Mercedes)
+            _respId = ecuAddress & 0xFFFF;
+        }
         else
         {
             _respId = ecuAddress;          // e.g. 0x7E8
-            _reqId = ecuAddress - 8;       // e.g. 0x7E0
+            _reqId = ecuAddress - 8;       // e.g. 0x7E0 (OBD convention)
         }
         if (!_connected) return;
         // Most devices allow only ~10 filters: always remove the previous one before adding.
@@ -130,6 +162,71 @@ public sealed unsafe class J2534Transport : IUdsTransport
             }
             return outp;
         }
+    }
+
+    /// <summary>
+    /// Finds CAN 11-bit diagnostic id pairs the way OEM testers do: temporarily switch to a raw CAN
+    /// channel, send a single-frame TesterPresent (02 3E 00) on every request id in the range and
+    /// record which id answers with 7E 00 / 7F 3E. Afterwards the ISO 15765 channel is re-opened.
+    /// Returns encoded addresses (req &lt;&lt; 16 | resp).
+    /// </summary>
+    public List<int> ScanCan11(int fromId, int toId, int waitMs, Action<int, int>? progress, CancellationToken ct)
+    {
+        var found = new SortedSet<int>();
+        if (!_opened || _is29) return found.ToList();
+
+        if (_hasFilter) { _n.PassThruStopMsgFilter(_chan, _filterId); _hasFilter = false; }
+        if (_connected) { _n.PassThruDisconnect(_chan); _connected = false; }
+
+        uint ch;
+        var rc = _n.PassThruConnect(_dev, CAN, 0u, 500000, out ch);
+        if (rc != 0)
+        {
+            LastError = "Canal CAN brut: " + ErrorText(rc);
+            ConnectIso();
+            return found.ToList();
+        }
+        try
+        {
+            PassThruMsg mask = new() { ProtocolID = CAN, DataSize = 4 };
+            PassThruMsg patt = new() { ProtocolID = CAN, DataSize = 4 }; // mask 0 → pass everything
+            _n.PassThruStartMsgFilter(ch, PASS_FILTER, &mask, &patt, null, out _);
+
+            for (int id = fromId; id <= toId; id++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (id == 0x7DF) continue; // OBD functional id
+                progress?.Invoke(id - fromId, toId - fromId + 1);
+                _n.PassThruIoctl(ch, CLEAR_RX_BUFFER, IntPtr.Zero, IntPtr.Zero);
+
+                PassThruMsg tx = new() { ProtocolID = CAN, DataSize = 12 };
+                PutId(tx.Data, id);
+                tx.Data[4] = 0x02; tx.Data[5] = 0x3E; tx.Data[6] = 0x00;
+                for (int i = 7; i < 12; i++) tx.Data[i] = 0x55;
+                uint num = 1;
+                if (_n.PassThruWriteMsgs(ch, &tx, ref num, 100) != 0) continue;
+
+                var until = Environment.TickCount64 + waitMs;
+                while (Environment.TickCount64 < until)
+                {
+                    PassThruMsg rx = new();
+                    uint rn = 1;
+                    _n.PassThruReadMsgs(ch, &rx, ref rn, 10);
+                    if (rn == 0 || (rx.RxStatus & TX_MSG_TYPE) != 0 || rx.DataSize < 7) continue;
+                    int rid = (rx.Data[0] << 24) | (rx.Data[1] << 16) | (rx.Data[2] << 8) | rx.Data[3];
+                    if (rid == id) continue;
+                    byte d0 = rx.Data[4], d1 = rx.Data[5], d2 = rx.Data[6];
+                    if ((d0 == 0x02 && d1 == 0x7E) || (d0 == 0x03 && d1 == 0x7F && d2 == 0x3E))
+                        found.Add((id << 16) | (rid & 0x7FF));
+                }
+            }
+        }
+        finally
+        {
+            _n.PassThruDisconnect(ch);
+            ConnectIso();
+        }
+        return found.ToList();
     }
 
     public double? ReadBatteryVoltage()

@@ -134,12 +134,25 @@ internal static class Templates
         }
         """;
 
+    public const string EcuNames = """
+        // ȘABLON nume calculatoare — copiază fără "_" în nume, sau folosește „Salvează numele” în aplicație
+        // (scrie automat în nume_<marcă>.json). Cheie: adresa așa cum apare în coloana „Adresă”.
+        {
+          "brand": "Mercedes-Benz",
+          "ecus": {
+            "0x7E0/0x7E8": "Exemplu: CDI – motor",
+            "0x7E1/0x7E9": "Exemplu: VGS – cutie de viteze"
+          }
+        }
+        """;
+
     public const string Readme = """
         BEAR DoIP — date editabile
         ==========================
         proceduri\     proceduri service (JSON). Vezi _SABLON_procedura.json.
         valori\        DID-uri OEM pentru Valori reale. Vezi _SABLON_valori.json.
         coduri\        descrieri coduri de eroare OEM. Vezi _SABLON_coduri.json.
+        calculatoare\  nume calculatoare per adresă (CDI, VGS, ESP…). Vezi _SABLON_calculatoare.json.
         rapoarte\      rapoartele generate (HTML — se deschid în browser, Ctrl+P → Salvare PDF).
         inregistrari\  înregistrări valori reale (CSV) și trace UDS (TXT).
 

@@ -19,6 +19,7 @@ public static class DataFiles
     public static string DtcDefs => Path.Combine(Root, "coduri");
     public static string Reports => Path.Combine(Root, "rapoarte");
     public static string Recordings => Path.Combine(Root, "inregistrari");
+    public static string EcuNames => Path.Combine(Root, "calculatoare");
 
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -29,7 +30,7 @@ public static class DataFiles
 
     public static void EnsureDefaults()
     {
-        foreach (var d in new[] { Root, Procedures, LiveDefs, DtcDefs, Reports, Recordings })
+        foreach (var d in new[] { Root, Procedures, LiveDefs, DtcDefs, Reports, Recordings, EcuNames })
             Directory.CreateDirectory(d);
 
         WriteIfMissing(Path.Combine(Procedures, "_SABLON_procedura.json"), Templates.Procedure);
@@ -38,6 +39,7 @@ public static class DataFiles
         WriteIfMissing(Path.Combine(Procedures, "generic_restart_calculator.json"), Templates.EcuRestart);
         WriteIfMissing(Path.Combine(LiveDefs, "_SABLON_valori.json"), Templates.LiveDefs);
         WriteIfMissing(Path.Combine(DtcDefs, "_SABLON_coduri.json"), Templates.DtcDefs);
+        WriteIfMissing(Path.Combine(EcuNames, "_SABLON_calculatoare.json"), Templates.EcuNames);
         WriteIfMissing(Path.Combine(Root, "CITESTE-MA.txt"), Templates.Readme);
     }
 

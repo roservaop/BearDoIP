@@ -167,7 +167,7 @@ public static class ProcedureRunner
     public static int ResolveEcu(string spec, DiagContext ctx, int fallback)
     {
         if (spec.Equals("obd", StringComparison.OrdinalIgnoreCase)) return ctx.DefaultEcu().Address;
-        var v = HexUtil.ParseInt(spec);
+        var v = HexUtil.ParseAddr(spec);
         return v >= 0 ? v : fallback;
     }
 

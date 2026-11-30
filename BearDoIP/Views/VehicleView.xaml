@@ -44,7 +44,7 @@
             <Border Style="{StaticResource Card}" Padding="4">
                 <DataGrid x:Name="GridEcu" SelectionChanged="GridEcu_SelectionChanged">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Adresă" Binding="{Binding AddressText}" Width="90"/>
+                        <DataGridTextColumn Header="Adresă" Binding="{Binding AddressText}" Width="120"/>
                         <DataGridTextColumn Header="Calculator" Binding="{Binding Name}" Width="*"/>
                         <DataGridTextColumn Header="Coduri" Binding="{Binding DtcText}" Width="110"/>
                         <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="200"/>
@@ -59,7 +59,13 @@
                         <TextBlock x:Name="TxtEcuTitle" Text="Selectează un calculator din listă"
                                    FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <Button x:Name="BtnIdent" Content="Citește identificarea" Style="{StaticResource Ghost}"
-                                Margin="0,10,0,12" HorizontalAlignment="Left" IsEnabled="False" Click="Ident_Click"/>
+                                Margin="0,10,0,10" HorizontalAlignment="Left" IsEnabled="False" Click="Ident_Click"/>
+                        <TextBlock Text="NUME AFIȘAT (EX: CDI – MOTOR, VGS – CUTIE)" Style="{StaticResource Caption}"/>
+                        <DockPanel Margin="0,0,0,12">
+                            <Button x:Name="BtnRename" DockPanel.Dock="Right" Content="Salvează numele"
+                                    Style="{StaticResource Ghost}" Margin="8,0,0,0" IsEnabled="False" Click="Rename_Click"/>
+                            <TextBox x:Name="TxtRename"/>
+                        </DockPanel>
                     </StackPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="ListIdent">

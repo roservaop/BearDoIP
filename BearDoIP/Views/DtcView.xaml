@@ -48,6 +48,7 @@
                         <DataGridTextColumn Header="Tip" Binding="{Binding Ftb}" Width="45"/>
                         <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*"/>
                         <DataGridTextColumn Header="Stare" Binding="{Binding StateText}" Width="130"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding StatusHex}" Width="60"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>

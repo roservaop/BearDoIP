@@ -13,7 +13,8 @@ public sealed class EcuInfo : ObservableObject
 
     public int Address { get; init; }
 
-    public string AddressText => Address > 0xFFF ? $"0x{Address:X4}"
+    public string AddressText => Address > 0xFFFF ? $"0x{Address >> 16:X3}/0x{Address & 0xFFFF:X3}"
+        : Address > 0xFFF ? $"0x{Address:X4}"
         : Address > 0xFF ? $"0x{Address:X3}"
         : $"0x{Address:X2}";
 

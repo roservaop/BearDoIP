@@ -8,7 +8,7 @@ namespace BearDoIP.Core;
 public sealed class DiagContext : ObservableObject
 {
     private DiagSession? _session;
-    private VehicleProfile _profile = VehicleProfile.MercedesCan29;
+    private VehicleProfile _profile = VehicleProfile.MercedesCan11;
     private string _vin = "";
 
     public DiagContext(Action<string> log)
@@ -17,6 +17,7 @@ public sealed class DiagContext : ObservableObject
         DtcDb = new DtcDatabase();
         Procedures = new ProcedureLibrary();
         LiveDefs = new LiveDefinitionLibrary();
+        EcuNames = new EcuNameLibrary();
     }
 
     public Action<string> Log { get; }
@@ -44,6 +45,7 @@ public sealed class DiagContext : ObservableObject
     public DtcDatabase DtcDb { get; }
     public ProcedureLibrary Procedures { get; }
     public LiveDefinitionLibrary LiveDefs { get; }
+    public EcuNameLibrary EcuNames { get; }
 
     /// <summary>Nivel 3. Replaced by an OEM-authorised provider after the data agreement.</summary>
     public ISecurityProvider Security { get; set; } = new NoSecurityProvider();

@@ -15,6 +15,11 @@ public sealed class VehicleProfile
     /// Best effort until calibrated on real DoIP hardware.</summary>
     public int[] DoipScanAddresses { get; init; } = Array.Empty<int>();
 
+    /// <summary>CAN 11-bit: request-id range scanned on a raw CAN channel to find OEM id pairs
+    /// (0 = no raw scan, use <see cref="ScanAddresses"/> with the OBD "+8" convention).</summary>
+    public int RawScanFrom { get; init; }
+    public int RawScanTo { get; init; }
+
     /// <summary>Engine ECU for OBD/VIN on CAN.</summary>
     public int ObdEcu { get; init; }
 
@@ -24,6 +29,21 @@ public sealed class VehicleProfile
     public Dictionary<int, string> EcuNames { get; init; } = new();
 
     public override string ToString() => Name;
+
+    /// <summary>Most Mercedes cars up to ~2020 (W205, W213, W222, W177…): OEM 11-bit id pairs behind the gateway.</summary>
+    public static readonly VehicleProfile MercedesCan11 = new()
+    {
+        Id = "mb-can11",
+        Name = "Mercedes-Benz · CAN 11-bit (W205/W213/W222…)",
+        Brand = "Mercedes-Benz",
+        Is29 = false,
+        RawScanFrom = 0x400,
+        RawScanTo = 0x7FF,
+        ScanAddresses = Enumerable.Range(0x7E8, 8).ToArray(),
+        DoipScanAddresses = Enumerable.Range(0x0001, 0xFF).ToArray(),
+        ObdEcu = 0x7E8,
+        Wmi = new[] { "WDB", "WDC", "WDD", "WDF", "W1K", "W1N", "W1V", "W1T", "WMX", "4JG", "55S" },
+    };
 
     public static readonly VehicleProfile MercedesCan29 = new()
     {
@@ -43,6 +63,8 @@ public sealed class VehicleProfile
         Name = "Generic · OBD/UDS CAN 11-bit",
         Brand = "*",
         Is29 = false,
+        RawScanFrom = 0x700,
+        RawScanTo = 0x7FF,
         ScanAddresses = Enumerable.Range(0x7E8, 8).ToArray(),
         DoipScanAddresses = Enumerable.Range(0x0001, 0xFF).ToArray(),
         ObdEcu = 0x7E8,
@@ -59,7 +81,7 @@ public sealed class VehicleProfile
         ObdEcu = 0x10,
     };
 
-    public static IReadOnlyList<VehicleProfile> All { get; } = new[] { MercedesCan29, GenericCan11, GenericCan29 };
+    public static IReadOnlyList<VehicleProfile> All { get; } = new[] { MercedesCan11, MercedesCan29, GenericCan11, GenericCan29 };
 
     public static VehicleProfile? ByVin(string vin)
     {

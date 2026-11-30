@@ -5,7 +5,7 @@ using BearDoIP.Uds;
 
 namespace BearDoIP.Modules;
 
-public sealed record DtcReadResult(List<Dtc> Codes, string? Error, bool ViaObd);
+public sealed record DtcReadResult(List<Dtc> Codes, string? Error, bool ViaObd, int Total = 0, string Raw = "");
 
 /// <summary>Read / clear DTCs, freeze frame and extended data. UDS first, OBD fallback.</summary>
 public static class DtcService
@@ -17,7 +17,7 @@ public static class DtcService
         {
             var all = DtcCodec.ParseUds(r.Raw);
             var list = includeInactive ? all : all.Where(d => DtcCodec.IsRelevant(d.Status)).ToList();
-            return new DtcReadResult(list, null, false);
+            return new DtcReadResult(list, null, false, all.Count, HexUtil.Of(r.Raw.Take(40).ToArray()));
         }
         if (r.NoResponse || r.Nrc == 0x11)
         {
@@ -28,7 +28,7 @@ public static class DtcService
                 var o7 = uds.Send(new byte[] { 0x07 }, 1500);
                 if (o7.Positive)
                     l.AddRange(DtcCodec.ParseObd(o7.Raw, 0x04).Where(x => l.All(y => y.Raw3 != x.Raw3)));
-                return new DtcReadResult(l, null, true);
+                return new DtcReadResult(l, null, true, l.Count, HexUtil.Of(o3.Raw));
             }
         }
         return new DtcReadResult(new List<Dtc>(), r.Describe(), false);
@@ -71,6 +71,11 @@ public static class DtcService
             }
             e.DtcCount = res.Codes.Count;
             e.State = res.ViaObd ? "OBD" : "OK";
+            var ignored = res.Total - res.Codes.Count;
+            ctx.Log($"  {e.Display}: {res.Codes.Count} coduri" +
+                    (ignored > 0 ? $" ({ignored} ignorate: suportate dar fără defect)" : "") +
+                    (res.ViaObd ? " · prin OBD" : "") +
+                    (res.Total > 0 ? $" · răspuns: {res.Raw}{(res.Raw.Length >= 119 ? " …" : "")}" : ""));
             foreach (var d in res.Codes) ctx.Dtcs.Add(ToEntry(ctx, e, d, res.ViaObd));
         }
         progress?.Report(new ScanProgress(100, $"{ctx.Dtcs.Count} coduri în {ecus.Count} calculatoare"));

@@ -29,6 +29,8 @@ public static class J2534Registry
                     list.Add(new Device(name, dll!));
             }
         }
-        return list;
+        // A 32-bit process sees the WOW6432Node view under both paths → remove duplicates.
+        return list.GroupBy(d => (d.Name.ToUpperInvariant(), d.DllPath.ToUpperInvariant()))
+                   .Select(g => g.First()).ToList();
     }
 }

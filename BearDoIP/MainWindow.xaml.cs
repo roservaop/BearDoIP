@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         _ctx.Procedures.Reload();
         _ctx.LiveDefs.Reload();
         _ctx.DtcDb.Reload();
+        _ctx.EcuNames.Reload();
 
         foreach (var p in VehicleProfile.All) CmbProfile.Items.Add(p);
         CmbProfile.SelectedIndex = 0;
@@ -166,7 +167,7 @@ public partial class MainWindow : Window
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session != null) return;
-        var prof = CmbProfile.SelectedItem as VehicleProfile ?? VehicleProfile.MercedesCan29;
+        var prof = CmbProfile.SelectedItem as VehicleProfile ?? VehicleProfile.MercedesCan11;
         IUdsTransport t;
         TransportKind kind;
         string? knownVin = null;
@@ -205,6 +206,7 @@ public partial class MainWindow : Window
         if (!ok)
         {
             if (t is J2534Transport j && j.LastError.Length > 0) Log(j.LastError);
+            if (t is J2534Transport) Log("KTS: verifică în DDC (Diagnostic Device Control) că modulul e adăugat și testat, iar ESI[tronic] e închis.");
             Log("Conectare eșuată. Verifică adaptorul, cablul și contactul (KL15).");
             t.Dispose();
             BtnConnect.IsEnabled = true;

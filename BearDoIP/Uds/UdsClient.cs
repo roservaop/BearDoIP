@@ -44,6 +44,9 @@ public sealed class UdsClient
         _t.SetTarget(ecuAddress, is29);
     }
 
+    /// <summary>Forget the cached target (after the transport re-opened its channel).</summary>
+    public void ResetTarget() => Target = -1;
+
     public UdsResponse Send(byte[] req, int timeoutMs = 0)
     {
         if (req.Length == 0) return new UdsResponse(Array.Empty<byte>(), false);

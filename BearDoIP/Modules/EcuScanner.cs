@@ -1,5 +1,6 @@
 using BearDoIP.Core;
 using BearDoIP.Transport;
+using BearDoIP.Transport.J2534;
 using BearDoIP.Uds;
 
 namespace BearDoIP.Modules;
@@ -11,6 +12,7 @@ public static class EcuScanner
     public static readonly (int Did, string Label)[] IdentDids =
     {
         (0xF197, "Nume sistem (F197)"),
+        (0xF100, "Variantă diagnoză Mercedes (F100)"),
         (0xF190, "VIN (F190)"),
         (0xF187, "Număr piesă (F187)"),
         (0xF18A, "Furnizor (F18A)"),
@@ -29,7 +31,7 @@ public static class EcuScanner
         (0xF151, "OEM 0xF151"),
     };
 
-    public static List<EcuInfo> Scan(UdsClient uds, DiagSession s, VehicleProfile prof,
+    public static List<EcuInfo> Scan(UdsClient uds, DiagSession s, VehicleProfile prof, EcuNameLibrary names,
         IProgress<ScanProgress> progress, CancellationToken ct)
     {
         var found = new SortedSet<int>();
@@ -43,8 +45,27 @@ public static class EcuScanner
             if (t is DoipTransport d && d.EntityAddr != 0) found.Add(d.EntityAddr);
         }
 
+        // CAN 11-bit with OEM id pairs (Mercedes…): raw-CAN TesterPresent sweep finds the real pairs.
+        if (t is J2534Transport j && !prof.Is29 && prof.RawScanTo > prof.RawScanFrom)
+        {
+            var pairs = j.ScanCan11(prof.RawScanFrom, prof.RawScanTo, 30,
+                (done, total) => progress.Report(new ScanProgress(2 + done * 70 / Math.Max(1, total),
+                    $"Caut perechi CAN 0x{prof.RawScanFrom + done:X3}…   (găsite: {found.Count})")),
+                ct);
+            uds.ResetTarget();
+            foreach (var pr in pairs)
+            {
+                found.Add(pr);
+                // The same ECU must not be probed again under its OBD "+8" address.
+                var resp = pr & 0xFFFF;
+                if ((pr >> 16) == resp - 8) found.Remove(resp);
+            }
+            if (j.LastError.Length > 0 && pairs.Count == 0) progress.Report(new ScanProgress(72, j.LastError));
+        }
+
         var candidates = (s.Kind == TransportKind.DoIP ? prof.DoipScanAddresses : prof.ScanAddresses)
-            .Where(a => !found.Contains(a)).ToArray();
+            .Where(a => !found.Contains(a) && !found.Any(f => f > 0xFFFF && (f & 0xFFFF) == a))
+            .ToArray();
 
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -62,14 +83,17 @@ public static class EcuScanner
         foreach (var a in found)
         {
             ct.ThrowIfCancellationRequested();
-            progress.Report(new ScanProgress(75 + k++ * 25 / Math.Max(1, found.Count), $"Identific 0x{a:X2}…"));
+            progress.Report(new ScanProgress(75 + k++ * 25 / Math.Max(1, found.Count), $"Identific {AddrText(a)}…"));
             uds.Select(a);
-            var name = ReadText(uds, 0xF197);
+            // 1) name saved by the user / OEM file  2) ISO F197  3) OBD 09 0A (ECM, TCM…)  4) profile table
+            var name = names.Lookup(prof.Brand, a) ?? "";
+            if (string.IsNullOrWhiteSpace(name)) name = ReadText(uds, 0xF197);
+            if (string.IsNullOrWhiteSpace(name)) name = EcuNameLibrary.ReadObdName(uds) ?? "";
             if (string.IsNullOrWhiteSpace(name) && prof.EcuNames.TryGetValue(a, out var n)) name = n;
             var e = new EcuInfo
             {
                 Address = a,
-                Name = string.IsNullOrWhiteSpace(name) ? $"Calculator 0x{a:X2}" : name,
+                Name = string.IsNullOrWhiteSpace(name) ? "Calculator " + AddrText(a) : name,
                 State = "răspunde",
             };
             list.Add(e);
@@ -77,6 +101,8 @@ public static class EcuScanner
         progress.Report(new ScanProgress(100, $"{list.Count} calculatoare găsite"));
         return list;
     }
+
+    private static string AddrText(int a) => a > 0xFFFF ? $"0x{a >> 16:X3}/0x{a & 0xFFFF:X3}" : $"0x{a:X2}";
 
     public static string ReadText(UdsClient uds, int did, int timeoutMs = 800)
     {

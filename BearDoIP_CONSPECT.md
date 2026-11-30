@@ -50,7 +50,7 @@ sau trace propriu, validate cu Consola expert, apoi `"validated": true`.
 ## Referințe tehnice
 - DoIP header: `02 FD | tip(2) | lungime(4)`; port 13400. Discovery 0x0001→0x0004, routing 0x0005→0x0006 (0x10 OK),
   diag 0x8001 (sursă+țintă+UDS), ACK 0x8002, NACK 0x8003. Tester 0x0E80.
-- Mercedes CAN 29-bit: cerere `18DAxxF1`, răspuns `18DAF1xx`, funcțional `18DB33F1`.
+- Mercedes W213 (test 30.11.2026, KTS 560): pe 29-bit răspund doar 0x59/0x5A (OBD). Calculatoarele Mercedes sunt pe CAN 11-bit cu perechi de id OEM → v0.3 le găsește cu scanare CAN brută 0x400–0x7FF (02 3E 00). Profil implicit: „Mercedes-Benz · CAN 11-bit”.
 - UDS: 10 sesiune, 11 reset, 14 ștergere, 19 02/04/06 coduri, 22 citire, 27 securitate, 2E scriere, 2F I/O, 31 rutine,
   3E tester present. Pozitiv = SID+0x40, NRC 0x78 = în așteptare.
 - Status DTC relevant = biții 0/2/3/5 (mască 0x2D); FTB = al 3-lea octet al codului.

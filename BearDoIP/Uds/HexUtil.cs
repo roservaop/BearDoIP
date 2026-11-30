@@ -31,6 +31,26 @@ public static class HexUtil
         return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : def;
     }
 
+    /// <summary>ECU address: "0x10", "0x7E8" or a CAN 11-bit pair "0x7E0/0x7E8" (encoded req&lt;&lt;16 | resp).</summary>
+    public static int ParseAddr(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return -1;
+        var parts = s.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2)
+        {
+            int req = ParseHexLoose(parts[0]), resp = ParseHexLoose(parts[1]);
+            return req < 0 || resp < 0 ? -1 : (req << 16) | resp;
+        }
+        return ParseHexLoose(s);
+    }
+
+    private static int ParseHexLoose(string s)
+    {
+        s = s.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        return int.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : -1;
+    }
+
     /// <summary>Printable ASCII if the bytes look like text, otherwise hex.</summary>
     public static string TextOrHex(byte[] d)
     {

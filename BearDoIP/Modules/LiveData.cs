@@ -148,7 +148,7 @@ public sealed class LiveDefinitionLibrary
         foreach (var f in _files)
         {
             if (f.Brand != "*" && !f.Brand.Equals(brand, StringComparison.OrdinalIgnoreCase)) continue;
-            if (f.Ecu != "*" && HexUtil.ParseInt(f.Ecu) != ecu) continue;
+            if (f.Ecu != "*" && HexUtil.ParseAddr(f.Ecu) != ecu) continue;
             foreach (var p in f.Params)
             {
                 var did = HexUtil.ParseInt(p.Did);

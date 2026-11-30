@@ -33,6 +33,7 @@ public partial class VehicleView : UserControl, IFeatureView
         BtnFull.IsEnabled = BtnScan.IsEnabled = s != null && !Busy;
         BtnStop.IsEnabled = Busy;
         BtnIdent.IsEnabled = s != null && !Busy && GridEcu.SelectedItem is EcuInfo;
+        BtnRename.IsEnabled = GridEcu.SelectedItem is EcuInfo;
     }
 
     private void Full_Click(object sender, RoutedEventArgs e) => _ = RunScan(true);
@@ -54,7 +55,7 @@ public partial class VehicleView : UserControl, IFeatureView
         try
         {
             var prof = _ctx.Profile;
-            var found = await s.RunAsync(u => EcuScanner.Scan(u, s, prof, progress, ct), ct);
+            var found = await s.RunAsync(u => EcuScanner.Scan(u, s, prof, _ctx.EcuNames, progress, ct), ct);
             foreach (var ecu in found) _ctx.Ecus.Add(ecu);
             _ctx.Log($"Scanare: {found.Count} calculatoare găsite.");
 
@@ -81,9 +82,23 @@ public partial class VehicleView : UserControl, IFeatureView
         if (GridEcu.SelectedItem is EcuInfo ecu)
         {
             TxtEcuTitle.Text = ecu.Display;
+            TxtRename.Text = ecu.Name;
             ListIdent.ItemsSource = ecu.Ident.Count > 0 ? ecu.Ident : null;
         }
         Refresh();
+    }
+
+    private void Rename_Click(object sender, RoutedEventArgs e)
+    {
+        if (GridEcu.SelectedItem is not EcuInfo ecu || string.IsNullOrWhiteSpace(TxtRename.Text)) return;
+        try
+        {
+            _ctx.EcuNames.Save(_ctx.Profile.Brand, ecu.Address, TxtRename.Text);
+            ecu.Name = TxtRename.Text.Trim();
+            TxtEcuTitle.Text = ecu.Display;
+            _ctx.Log($"Nume salvat: {EcuNameLibrary.AddrKey(ecu.Address)} = {ecu.Name}  ({EcuNameLibrary.UserFile(_ctx.Profile.Brand)})");
+        }
+        catch (Exception ex) { _ctx.Log("Salvare nume: " + ex.Message); }
     }
 
     private async void Ident_Click(object sender, RoutedEventArgs e)
@@ -96,7 +111,8 @@ public partial class VehicleView : UserControl, IFeatureView
             ecu.Ident = ident;
             ListIdent.ItemsSource = ident;
             var name = ident.FirstOrDefault(k => k.Key.Contains("F197")).Value;
-            if (!string.IsNullOrWhiteSpace(name)) ecu.Name = name;
+            if (!string.IsNullOrWhiteSpace(name) && _ctx.EcuNames.Lookup(_ctx.Profile.Brand, ecu.Address) == null)
+                ecu.Name = name;
             TxtEcuTitle.Text = ecu.Display;
         }
         catch (Exception ex) { _ctx.Log("Identificare: " + ex.Message); }
