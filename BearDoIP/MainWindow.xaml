@@ -1,0 +1,131 @@
+<Window x:Class="BearDoIP.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Bear DoIP" Height="700" Width="1000"
+        Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="170"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="🐻" FontSize="26" VerticalAlignment="Center"/>
+                <TextBlock Text="Bear DoIP" Foreground="{StaticResource TextHi}" FontSize="24"
+                           FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                <TextBlock Text="DoIP · J2534 · UDS" Foreground="{StaticResource TextMid}"
+                           FontSize="13" Margin="12,0,0,0" VerticalAlignment="Bottom"/>
+            </StackPanel>
+            <Border DockPanel.Dock="Right" Background="{StaticResource Panel}" CornerRadius="10"
+                    Padding="12,6" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="{StaticResource Danger}"
+                             VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StatusText" Text="Deconectat" Foreground="{StaticResource TextHi}"
+                               Margin="8,0,0,0" FontSize="13" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </DockPanel>
+
+        <!-- Controls -->
+        <Border Grid.Row="1" Background="{StaticResource Panel}" CornerRadius="12" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="RbDoip" Content="DoIP (SDConnect/VCI)" IsChecked="True"
+                                 GroupName="T" Foreground="{StaticResource TextHi}" FontSize="13"
+                                 VerticalAlignment="Center" Checked="Transport_Changed"/>
+                    <RadioButton x:Name="RbJ2534" Content="J2534 (KTS 560)" GroupName="T"
+                                 Foreground="{StaticResource TextHi}" FontSize="13" Margin="24,0,0,0"
+                                 VerticalAlignment="Center" Checked="Transport_Changed"/>
+                </StackPanel>
+
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- DoIP IP input -->
+                    <StackPanel x:Name="PanelDoip" Grid.Column="0" VerticalAlignment="Center">
+                        <Label Content="IP gateway / VCI"/>
+                        <TextBox x:Name="TxtIp" Text="169.254.100.1" Width="260" HorizontalAlignment="Left"/>
+                    </StackPanel>
+
+                    <!-- J2534 device picker -->
+                    <StackPanel x:Name="PanelJ2534" Grid.Column="0" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Label Content="Driver J2534 instalat"/>
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox x:Name="CmbDevice" Width="340"/>
+                            <CheckBox x:Name="Chk29" Content="29-bit (Mercedes)" IsChecked="True"
+                                      Foreground="{StaticResource TextHi}" Margin="14,0,0,0"
+                                      VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Button x:Name="BtnConnect" Grid.Column="1" Content="Conectează"
+                            Background="{StaticResource Cyan}" Margin="12,0,0,0" VerticalAlignment="Bottom"
+                            Click="Connect_Click"/>
+                    <Button x:Name="BtnDisconnect" Grid.Column="2" Content="Deconectează"
+                            Background="{StaticResource Line}" Foreground="{StaticResource TextHi}"
+                            Margin="8,0,0,0" VerticalAlignment="Bottom" IsEnabled="False"
+                            Click="Disconnect_Click"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Content: VIN + actions (left), DTC grid (right) -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                <Border Background="{StaticResource Panel}" CornerRadius="12" Padding="16">
+                    <StackPanel>
+                        <Label Content="VIN"/>
+                        <TextBlock x:Name="TxtVin" Text="—" Foreground="{StaticResource TextHi}"
+                                   FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+                <Button x:Name="BtnScan" Content="Scanează + Citește coduri"
+                        Background="{StaticResource Lime}" Margin="0,12,0,0" IsEnabled="False"
+                        Click="Scan_Click"/>
+                <Button x:Name="BtnClear" Content="Șterge coduri"
+                        Background="{StaticResource Danger}" Foreground="#0E1116" Margin="0,10,0,0"
+                        IsEnabled="False" Click="Clear_Click"/>
+                <TextBlock x:Name="TxtSummary" Text="" Foreground="{StaticResource TextMid}"
+                           FontSize="12" Margin="2,12,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <Border Grid.Column="1" Background="{StaticResource Panel}" CornerRadius="12" Padding="4">
+                <DataGrid x:Name="GridDtc" AutoGenerateColumns="False" IsReadOnly="True"
+                          Background="{StaticResource Panel}" Foreground="{StaticResource TextHi}"
+                          RowBackground="#171C24" AlternatingRowBackground="#1B222C"
+                          GridLinesVisibility="Horizontal" BorderThickness="0"
+                          HeadersVisibility="Column" FontSize="13" CanUserAddRows="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="90"/>
+                        <DataGridTextColumn Header="Cod" Binding="{Binding Code}" Width="120"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </Grid>
+
+        <!-- Log -->
+        <Border Grid.Row="3" Background="#0A0D12" CornerRadius="12" Padding="10" Margin="0,14,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBox x:Name="TxtLog" Background="Transparent" Foreground="{StaticResource TextMid}"
+                         BorderThickness="0" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
+                         TextWrapping="Wrap"/>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Window>

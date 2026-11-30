@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- net8.0-windows gives us WPF + the registry API to find installed J2534 drivers. -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>BearDoIP</RootNamespace>
+    <AssemblyName>BearDoIP</AssemblyName>
+    <!-- Most J2534 driver DLLs (KTS 560 etc.) are 32-bit, so the process must be x86 to load
+         them. DoIP works under x86 too. If your Pass-Thru DLL is 64-bit, change this to x64. -->
+    <PlatformTarget>x86</PlatformTarget>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,199 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace BearDoIP.Transport;
+
+/// <summary>
+/// ISO 13400 (DoIP) transport. Works against a DoIP gateway or a VCI that bridges the car's
+/// DoIP segment onto the PC network (e.g. SDConnect 4 in DoIP mode, or our own STM32 VCI).
+/// Port of the Android app's DoIP client, same protocol.
+/// </summary>
+public sealed class DoipTransport : IUdsTransport
+{
+    private readonly string _host;
+    private readonly int _port;
+    private readonly int _sourceAddr;
+    private TcpClient? _tcp;
+    private NetworkStream? _stream;
+    private int _target;
+
+    public int EntityAddr { get; private set; }
+
+    // payload types
+    private const int PtVehicleIdReq = 0x0001;
+    private const int PtVehicleAnnounce = 0x0004;
+    private const int PtRoutingActReq = 0x0005;
+    private const int PtRoutingActResp = 0x0006;
+    private const int PtAliveReq = 0x0007;
+    private const int PtAliveResp = 0x0008;
+    private const int PtDiag = 0x8001;
+    private const int PtDiagAck = 0x8002;
+    private const int PtDiagNack = 0x8003;
+    private const int RoutingOk = 0x10;
+
+    public DoipTransport(string host, int port = 13400, int sourceAddr = 0x0E80)
+    {
+        _host = host;
+        _port = port;
+        _sourceAddr = sourceAddr;
+    }
+
+    public bool Open()
+    {
+        _tcp = new TcpClient { NoDelay = true };
+        if (!_tcp.ConnectAsync(IPAddress.Parse(ResolveHost(_host)), _port).Wait(3000))
+            return false;
+        _stream = _tcp.GetStream();
+        _stream.ReadTimeout = 4000;
+        return RoutingActivation();
+    }
+
+    private static string ResolveHost(string host)
+    {
+        if (IPAddress.TryParse(host, out _)) return host;
+        var addrs = Dns.GetHostAddresses(host);
+        return addrs.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)?.ToString() ?? host;
+    }
+
+    private bool RoutingActivation(int activationType = 0x00)
+    {
+        var payload = new byte[7];
+        payload[0] = (byte)(_sourceAddr >> 8);
+        payload[1] = (byte)_sourceAddr;
+        payload[2] = (byte)activationType;
+        Send(PtRoutingActReq, payload);
+        var (pt, resp) = Recv();
+        if (pt != PtRoutingActResp || resp.Length < 5) return false;
+        EntityAddr = (resp[2] << 8) | resp[3];
+        return resp[4] == RoutingOk;
+    }
+
+    public void SetTarget(int ecuAddress, bool is29bit = true) => _target = ecuAddress;
+
+    public byte[] Request(byte[] uds, int timeoutMs = 4000)
+    {
+        var payload = new byte[4 + uds.Length];
+        payload[0] = (byte)(_sourceAddr >> 8);
+        payload[1] = (byte)_sourceAddr;
+        payload[2] = (byte)(_target >> 8);
+        payload[3] = (byte)_target;
+        Array.Copy(uds, 0, payload, 4, uds.Length);
+        Send(PtDiag, payload);
+
+        var until = Environment.TickCount64 + timeoutMs;
+        while (Environment.TickCount64 < until)
+        {
+            var (pt, resp) = Recv();
+            switch (pt)
+            {
+                case PtDiagAck:
+                    continue; // positive ack, the real answer follows
+                case PtDiagNack:
+                    return Array.Empty<byte>();
+                case PtAliveReq:
+                    Send(PtAliveResp, new[] { (byte)(_sourceAddr >> 8), (byte)_sourceAddr });
+                    continue;
+                case PtDiag:
+                    if (resp.Length <= 4) return Array.Empty<byte>();
+                    var outp = new byte[resp.Length - 4];
+                    Array.Copy(resp, 4, outp, 0, outp.Length);
+                    return outp;
+                case -1:
+                    return Array.Empty<byte>();
+            }
+        }
+        return Array.Empty<byte>();
+    }
+
+    // ---- UDP discovery (static helper) ---------------------------------------------------
+    public readonly record struct Entity(string Ip, int LogicalAddr, string Vin);
+
+    public static List<Entity> Discover(int timeoutMs = 1500, string broadcast = "255.255.255.255")
+    {
+        var found = new Dictionary<int, Entity>();
+        try
+        {
+            using var udp = new UdpClient { EnableBroadcast = true };
+            udp.Client.ReceiveTimeout = timeoutMs;
+            var req = Header(PtVehicleIdReq, Array.Empty<byte>());
+            udp.Send(req, req.Length, new IPEndPoint(IPAddress.Parse(broadcast), 13400));
+            var until = Environment.TickCount64 + timeoutMs;
+            while (Environment.TickCount64 < until)
+            {
+                IPEndPoint? ep = null;
+                byte[] pkt;
+                try { pkt = udp.Receive(ref ep); }
+                catch { break; }
+                var e = ParseAnnounce(pkt, ep);
+                if (e is { } ent) found[ent.LogicalAddr] = ent;
+            }
+        }
+        catch { /* ignore discovery errors */ }
+        return found.Values.ToList();
+    }
+
+    private static Entity? ParseAnnounce(byte[] d, IPEndPoint? ep)
+    {
+        if (d.Length < 8 || ((d[2] << 8) | d[3]) != PtVehicleAnnounce) return null;
+        var p = d[8..];
+        if (p.Length < 19) return null;
+        var vin = System.Text.Encoding.ASCII.GetString(p, 0, 17).Trim();
+        var la = (p[17] << 8) | p[18];
+        return new Entity(ep?.Address.ToString() ?? "", la, vin);
+    }
+
+    // ---- framing -------------------------------------------------------------------------
+    private static byte[] Header(int payloadType, byte[] payload)
+    {
+        var h = new byte[8 + payload.Length];
+        h[0] = 0x02; h[1] = 0xFD;
+        h[2] = (byte)(payloadType >> 8); h[3] = (byte)payloadType;
+        var len = payload.Length;
+        h[4] = (byte)(len >> 24); h[5] = (byte)(len >> 16);
+        h[6] = (byte)(len >> 8); h[7] = (byte)len;
+        Array.Copy(payload, 0, h, 8, payload.Length);
+        return h;
+    }
+
+    private void Send(int payloadType, byte[] payload)
+    {
+        var frame = Header(payloadType, payload);
+        _stream!.Write(frame, 0, frame.Length);
+        _stream.Flush();
+    }
+
+    private (int, byte[]) Recv()
+    {
+        try
+        {
+            var h = ReadExactly(8);
+            if (h == null) return (-1, Array.Empty<byte>());
+            var pt = (h[2] << 8) | h[3];
+            var len = (h[4] << 24) | (h[5] << 16) | (h[6] << 8) | h[7];
+            if (len < 0 || len > (1 << 20)) return (-1, Array.Empty<byte>());
+            var body = len == 0 ? Array.Empty<byte>() : ReadExactly(len);
+            if (body == null) return (-1, Array.Empty<byte>());
+            return (pt, body);
+        }
+        catch { return (-1, Array.Empty<byte>()); }
+    }
+
+    private byte[]? ReadExactly(int n)
+    {
+        var buf = new byte[n];
+        var off = 0;
+        while (off < n)
+        {
+            var r = _stream!.Read(buf, off, n - off);
+            if (r <= 0) return null;
+            off += r;
+        }
+        return buf;
+    }
+
+    public void Dispose()
+    {
+        try { _stream?.Dispose(); } catch { }
+        try { _tcp?.Dispose(); } catch { }
+    }
+}
