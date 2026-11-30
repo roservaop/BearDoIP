@@ -4,52 +4,155 @@ namespace BearDoIP.Uds;
 
 public readonly record struct UdsResponse(byte[] Raw, bool Positive, int Nrc = -1)
 {
+    public bool NoResponse => Raw.Length == 0;
     public int Sid => Raw.Length > 0 ? Raw[0] : -1;
-    public string Hex() => string.Join(" ", Raw.Select(b => b.ToString("X2")));
+    public string ToHex() => HexUtil.Of(Raw);
+
+    public string Describe() => NoResponse ? "fără răspuns"
+        : Positive ? "OK"
+        : Nrc >= 0 ? $"NRC 0x{Nrc:X2} – {NrcText.Name(Nrc)}"
+        : "răspuns neașteptat: " + ToHex();
+
+    public static UdsResponse From(byte sid, byte[] d)
+    {
+        if (d.Length == 0) return new UdsResponse(d, false);
+        if (d[0] == 0x7F) return new UdsResponse(d, false, d.Length >= 3 ? d[2] : -1);
+        return new UdsResponse(d, d[0] == (byte)(sid + 0x40));
+    }
 }
 
-/// <summary>UDS (ISO 14229) over any <see cref="IUdsTransport"/> — same service set as the Android app.</summary>
+/// <summary>UDS (ISO 14229) + the few OBD (SAE J1979) services we need, over any <see cref="IUdsTransport"/>.
+/// Not thread-safe by design: always use it through <c>DiagSession.RunAsync</c>.</summary>
 public sealed class UdsClient
 {
     private readonly IUdsTransport _t;
     public UdsClient(IUdsTransport transport) => _t = transport;
 
-    public void Select(int ecuAddress, bool is29 = true) => _t.SetTarget(ecuAddress, is29);
+    public bool Is29Default { get; set; } = true;
+    public int Target { get; private set; } = -1;
+    public int DefaultTimeoutMs { get; set; } = 3000;
 
-    private UdsResponse Send(byte[] req, int timeoutMs = 4000)
+    /// <summary>Raised for every request (tx=true) and response (tx=false) — feeds the trace.</summary>
+    public event Action<bool, int, byte[]>? Traffic;
+
+    public void Select(int ecuAddress) => Select(ecuAddress, Is29Default);
+
+    public void Select(int ecuAddress, bool is29)
     {
-        var d = _t.Request(req, timeoutMs);
-        if (d.Length == 0) return new UdsResponse(d, false);
-        if (d.Length >= 3 && d[0] == 0x7F) return new UdsResponse(d, false, d[2]);
-        if (d[0] == 0x7F) return new UdsResponse(d, false);
-        return new UdsResponse(d, true);
+        if (ecuAddress == Target) return;
+        Target = ecuAddress;
+        _t.SetTarget(ecuAddress, is29);
     }
 
-    /// <summary>0x10 DiagnosticSessionControl (01=default, 03=extended).</summary>
+    public UdsResponse Send(byte[] req, int timeoutMs = 0)
+    {
+        if (req.Length == 0) return new UdsResponse(Array.Empty<byte>(), false);
+        Traffic?.Invoke(true, Target, req);
+        byte[] d;
+        try { d = _t.Request(req, timeoutMs > 0 ? timeoutMs : DefaultTimeoutMs); }
+        catch { d = Array.Empty<byte>(); }
+        Traffic?.Invoke(false, Target, d);
+        return UdsResponse.From(req[0], d);
+    }
+
+    // ---- 0x10 / 0x11 / 0x3E ------------------------------------------------------------
+    /// <summary>0x10 DiagnosticSessionControl (01=default, 02=programming, 03=extended).</summary>
     public UdsResponse DiagnosticSession(int sub) => Send(new byte[] { 0x10, (byte)sub });
 
+    /// <summary>0x11 ECUReset (01=hard, 02=key off/on, 03=soft).</summary>
+    public UdsResponse EcuReset(int sub) => Send(new byte[] { 0x11, (byte)sub });
+
     /// <summary>0x3E TesterPresent.</summary>
-    public UdsResponse TesterPresent() => Send(new byte[] { 0x3E, 0x00 }, 1500);
+    public UdsResponse TesterPresent(int timeoutMs = 1500) => Send(new byte[] { 0x3E, 0x00 }, timeoutMs);
 
-    /// <summary>0x22 ReadDataByIdentifier.</summary>
-    public UdsResponse ReadDid(int did) =>
-        Send(new byte[] { 0x22, (byte)(did >> 8), (byte)did });
+    // ---- 0x22 / 0x2E -------------------------------------------------------------------
+    public UdsResponse ReadDid(int did, int timeoutMs = 0) =>
+        Send(new byte[] { 0x22, (byte)(did >> 8), (byte)did }, timeoutMs);
 
+    /// <summary>Data bytes of a 0x22 answer (after "62 DID DID"), or null.</summary>
+    public byte[]? ReadDidData(int did, int timeoutMs = 0)
+    {
+        var r = ReadDid(did, timeoutMs);
+        if (!r.Positive || r.Raw.Length < 3) return null;
+        if (((r.Raw[1] << 8) | r.Raw[2]) != (did & 0xFFFF)) return null;
+        return r.Raw[3..];
+    }
+
+    /// <summary>0x2E WriteDataByIdentifier. Level-gated by the caller.</summary>
+    public UdsResponse WriteDid(int did, byte[] data)
+    {
+        var req = new byte[3 + data.Length];
+        req[0] = 0x2E; req[1] = (byte)(did >> 8); req[2] = (byte)did;
+        Array.Copy(data, 0, req, 3, data.Length);
+        return Send(req, 5000);
+    }
+
+    // ---- 0x31 / 0x2F (level 1 procedures + level 2 actuators) --------------------------
+    /// <summary>0x31 RoutineControl (01=start, 02=stop, 03=request results).</summary>
+    public UdsResponse RoutineControl(int sub, int rid, byte[] data, int timeoutMs = 0)
+    {
+        var req = new byte[4 + data.Length];
+        req[0] = 0x31; req[1] = (byte)sub; req[2] = (byte)(rid >> 8); req[3] = (byte)rid;
+        Array.Copy(data, 0, req, 4, data.Length);
+        return Send(req, timeoutMs > 0 ? timeoutMs : 8000);
+    }
+
+    /// <summary>0x2F InputOutputControlByIdentifier (level 2 — actuator tests).</summary>
+    public UdsResponse IoControl(int did, byte[] controlRecord)
+    {
+        var req = new byte[3 + controlRecord.Length];
+        req[0] = 0x2F; req[1] = (byte)(did >> 8); req[2] = (byte)did;
+        Array.Copy(controlRecord, 0, req, 3, controlRecord.Length);
+        return Send(req);
+    }
+
+    // ---- 0x27 (level 3 — only through an authorised ISecurityProvider) -----------------
+    public UdsResponse SecuritySeed(int level) => Send(new byte[] { 0x27, (byte)level });
+
+    public UdsResponse SecurityKey(int level, byte[] key)
+    {
+        var req = new byte[2 + key.Length];
+        req[0] = 0x27; req[1] = (byte)(level + 1);
+        Array.Copy(key, 0, req, 2, key.Length);
+        return Send(req);
+    }
+
+    // ---- 0x19 / 0x14 -------------------------------------------------------------------
     /// <summary>0x19 02 reportDTCByStatusMask.</summary>
-    public UdsResponse ReadDtc(int mask = 0xFF) =>
-        Send(new byte[] { 0x19, 0x02, (byte)mask });
+    public UdsResponse ReadDtcByStatus(int mask = 0xFF) => Send(new byte[] { 0x19, 0x02, (byte)mask });
 
-    /// <summary>0x14 ClearDiagnosticInformation. GATED: call only after explicit user confirm.</summary>
+    /// <summary>0x19 04 reportDTCSnapshotRecordByDTCNumber (freeze frame).</summary>
+    public UdsResponse ReadDtcSnapshot(int raw3, int record = 0xFF) =>
+        Send(new byte[] { 0x19, 0x04, (byte)(raw3 >> 16), (byte)(raw3 >> 8), (byte)raw3, (byte)record });
+
+    /// <summary>0x19 06 reportDTCExtDataRecordByDTCNumber (counters, km, …).</summary>
+    public UdsResponse ReadDtcExtended(int raw3, int record = 0xFF) =>
+        Send(new byte[] { 0x19, 0x06, (byte)(raw3 >> 16), (byte)(raw3 >> 8), (byte)raw3, (byte)record });
+
+    /// <summary>0x14 ClearDiagnosticInformation. Call only after explicit user confirmation.</summary>
     public UdsResponse ClearDtc(int group = 0xFFFFFF) =>
-        Send(new byte[] { 0x14, (byte)(group >> 16), (byte)(group >> 8), (byte)group });
+        Send(new byte[] { 0x14, (byte)(group >> 16), (byte)(group >> 8), (byte)group }, 10000);
 
-    /// <summary>Read the VIN via 0x22 F190. Returns empty string if unavailable.</summary>
+    // ---- VIN ---------------------------------------------------------------------------
+    /// <summary>VIN via UDS 22 F190, fallback OBD 09 02. Empty string if unavailable.</summary>
     public string ReadVin()
     {
-        var r = ReadDid(0xF190);
-        if (!r.Positive || r.Sid != 0x62) return "";
-        var ascii = r.Raw.Skip(3).Where(b => b >= 0x20 && b <= 0x7E)
-            .Select(b => (char)b).ToArray();
-        return new string(ascii).Trim();
+        var d = ReadDidData(0xF190, 1500);
+        var vin = d != null ? CleanVin(d) : "";
+        if (vin.Length == 17) return vin;
+        var r = Send(new byte[] { 0x09, 0x02 }, 1500);
+        if (r.Positive && r.Raw.Length >= 19)
+        {
+            vin = CleanVin(r.Raw[2..]);
+            if (vin.Length == 17) return vin;
+        }
+        return "";
+    }
+
+    private static string CleanVin(byte[] b)
+    {
+        var s = new string(b.Where(x => (x >= '0' && x <= '9') || (x >= 'A' && x <= 'Z'))
+            .Select(x => (char)x).ToArray());
+        return s.Length >= 17 ? s[..17] : s;
     }
 }

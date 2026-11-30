@@ -1,71 +1,80 @@
-# 🐻 Bear DoIP — diagnoză auto pe Windows
+# 🐻 Bear DoIP — diagnoză auto profesională pe Windows
 
-Proiect **separat** de aplicația Android (AKSOP Diag), pentru Windows, unde poți folosi
-adaptoare profesionale **acum**:
+Aplicație Windows (C# / .NET 8 / WPF) pentru diagnoză cu adaptoare profesionale:
 
-- **DoIP** (ISO 13400 / Ethernet) — pentru **SDConnect 4** în mod DoIP sau orice gateway/VCI
-  DoIP pe rețea (inclusiv VCI-ul propriu STM32 când e gata).
-- **J2534 Pass-Thru** (CAN / ISO 15765) — pentru **Bosch KTS 560** sau orice adaptor J2534.
+- **DoIP** (ISO 13400 / Ethernet) — SDConnect 4 în mod DoIP sau orice gateway/VCI DoIP (inclusiv VCI-ul propriu STM32H7).
+- **J2534 Pass-Thru** (CAN / ISO 15765) — Bosch KTS 560 sau orice adaptor J2534 04.04.
 
-Numit „Bear DoIP" ca să nu-l încurci cu AKSOP (și pentru Ursu, electricianul 🐻).
+Numită „Bear DoIP" pentru Ursu, electricianul 🐻.
 
-> Nivel 1 (deschis legal): citire VIN, scanare ECU, citire/ștergere coduri, valori.
-> Funcțiile securizate (flash, codare, chei) rămân nivel 2 — vezi dosarul de autorizare
-> din proiectul Android (`docs/vci_doip/03_autorizare_Mercedes.md`).
+## Organizare pe niveluri
 
-## Cum compilezi
-Ai nevoie de **.NET 8 SDK** și (opțional) Visual Studio 2022.
+Tot meniul există de la început (structură finală, ca la KTS/Jaltest/Texa); fiecare nivel se activează
+când e implementat.
+
+| Nivel | Ecrane | Stare |
+|---|---|---|
+| **1 · Service de bază** | Vehicul & calculatoare · Coduri de eroare · Valori reale · Resetări service · Raport · Consolă expert | ✅ implementat (v0.2) |
+| **2 · Funcții avansate** | Teste actuatori · Adaptări & învățări · Calibrări | 🟡 pregătit (meniu, motor proceduri, UDS 2F/31) |
+| **3 · Securizat OEM** | Codare/SCN · Programare · Chei & imobilizator | 🔒 blocat — necesită acord OEM (`ISecurityProvider`) |
+
+Constanta `FeatureCatalog.ImplementedLevel` (Core/Features.cs) spune ce nivel e activ.
+
+## Ce face nivelul 1
+
+- **Conectare** DoIP (cu „Caută" = discovery UDP 13400, VIN din anunț) sau J2534 (driverele din registru).
+  Profil vehicul: Mercedes-Benz 29-bit, generic 11-bit, generic 29-bit. Tensiunea bateriei din adaptor (J2534).
+- **Vehicul & calculatoare**: scanare (DoIP: TesterPresent funcțional + fizic; CAN: probare adrese),
+  nume din DID F197, identificare completă (F187/F18A/F18C/F191/F194/F195…), VIN automat.
+- **Coduri de eroare**: UDS 19 02 pe toate calculatoarele (fallback OBD 03/07), filtrare coduri fantomă,
+  status decodat pe biți, tip defect (FTB) în clar, descrieri SAE + fișiere OEM, freeze frame (19 04,
+  valorile F4xx decodate), date extinse (19 06), ștergere per calculator sau global (14, fallback OBD 04),
+  recitire automată după ștergere.
+- **Valori reale**: detectare automată PID-uri OBD (serviciul 01 sau UDS 22 F4xx), DID-uri OEM din fișiere,
+  min/max, grafic, ritm 200/500/1000 ms, înregistrare CSV.
+- **Resetări service**: motor de proceduri din fișiere JSON (sesiune, citire, scriere, rutine, așteptare
+  rezultat, reset, ștergere, mesaje către tehnician). Procedurile nevalidate cer confirmare suplimentară.
+- **Raport**: HTML pentru client (→ PDF din browser) + CSV coduri.
+- **Consolă expert**: cereri UDS manuale, trace complet, export — pentru validarea DID/RID-urilor înainte
+  de a le pune într-o procedură.
+
+## Date editabile (Documents\BearDoIP)
+
+La prima pornire se creează:
 
 ```
-cd BearDoIP
-dotnet build -c Release
-dotnet run -c Release --project BearDoIP
+proceduri\     proceduri service (JSON)        — vezi _SABLON_procedura.json
+valori\        DID-uri OEM pentru Valori reale — vezi _SABLON_valori.json
+coduri\        descrieri coduri OEM            — vezi _SABLON_coduri.json
+rapoarte\      rapoarte generate
+inregistrari\  CSV valori reale + trace UDS
 ```
-sau deschizi `BearDoIP.sln` în Visual Studio și apeși Run.
 
-## Important: 32 vs 64 biți (J2534)
-Driverele J2534 (KTS 560 etc.) sunt de obicei **32-bit**, de aceea proiectul e setat pe
-**x86** (`<PlatformTarget>x86</PlatformTarget>` în `BearDoIP.csproj`). Dacă DLL-ul tău
-Pass-Thru e pe 64-bit, schimbă în `x64`. DoIP merge pe ambele.
+Fișierele care încep cu `_` sunt șabloane și sunt ignorate. **Nu există date OEM inventate în aplicație**:
+resetările service specifice (ex. ASSYST Mercedes) se adaugă din date reale (ODX/CBF, documentație OEM
+sau trace propriu validat pe mașină).
 
-## Cum folosești (interfață grafică WPF)
-`dotnet run` deschide o **fereastră** cu temă întunecată:
+## Build
 
-1. Alegi transportul sus: **DoIP** (câmp de IP) sau **J2534** (listă cu driverele instalate +
-   bifă 29-bit pentru Mercedes).
-2. **Conectează** — DoIP face routing activation ISO 13400; J2534 deschide canalul CAN/ISO 15765.
-3. Se afișează **VIN-ul** automat.
-4. **Scanează + Citește coduri** — probează ECU-urile și umple tabelul cu coduri (ECU, Cod, Status).
-5. **Șterge coduri** — cu confirmare, trimite UDS 14 pe fiecare ECU.
-6. Jos ai un **jurnal** cu tot ce se întâmplă.
+Build în cloud prin GitHub Actions (`.github/workflows/build.yml`) → artifact `BearDoIP-win-x86`
+(un singur `.exe`, self-contained, rulează fără .NET instalat).
 
-SDConnect 4 în mod DoIP pune mașina pe rețea — dai IP-ul lui la opțiunea DoIP.
+Local: .NET 8 SDK → `dotnet publish BearDoIP/BearDoIP.csproj -c Release -r win-x86 --self-contained true -p:PublishSingleFile=true`.
+
+**x86** pentru driverele J2534 pe 32-bit (KTS). Dacă DLL-ul Pass-Thru e pe 64-bit → `x64` în `.csproj`.
 
 ## Structura codului
+
 ```
 BearDoIP/
-  Transport/
-    IUdsTransport.cs        interfața comună (un UDS → un răspuns)
-    DoipTransport.cs        client ISO 13400 (DoIP) — TCP/UDP
-    J2534/
-      J2534Native.cs        P/Invoke dinamic la DLL-ul Pass-Thru (+ PASSTHRU_MSG)
-      J2534Registry.cs      găsește driverele J2534 din registru
-      J2534Transport.cs     CAN/ISO 15765 prin J2534 (KTS 560)
-  Uds/
-    UdsClient.cs            UDS (ISO 14229) peste orice transport
-    DtcCodec.cs             decodare coduri UDS 19 02 (fără fantome)
-  Program.cs                aplicația consolă (meniu + citire)
+  Core/        niveluri (Features), sesiune serializată (DiagSession), context partajat, profile vehicul,
+               fișiere de date + șabloane, ISecurityProvider (nivel 3, neactivat)
+  Transport/   IUdsTransport · DoipTransport · J2534/ (Native, Registry, Transport)
+  Uds/         UdsClient (10/11/14/19/22/27/2E/2F/31/3E + OBD 01/03/04/07/09), DtcCodec, NRC, Hex
+  Obd/         PID-uri SAE J1979 cu formule
+  Modules/     EcuScanner, DtcService, DtcDatabase, LiveData, Procedures (motor), ReportWriter
+  Views/       ecranele (UserControl) + PlaceholderView pentru nivelurile 2/3
+  MainWindow   bară adaptor/vehicul, meniu lateral pe niveluri, jurnal
 ```
 
-## Note oneste
-- **SDConnect 4** funcționează oficial cu XENTRY. În mod DoIP îl poți folosi ca punte de rețea
-  pentru Bear DoIP (nivel 1). Pentru funcții securizate ai nevoie de certificatele Mercedes.
-- Maparea **adresă CAN → adresă logică DoIP** per ECU e best-effort (octetul mic = adresa ECU);
-  se calibrează pe hardware real.
-- Codul nu face niciun „bypass" de securitate. Fără acord/token OEM, funcțiile protejate
-  rămân blocate (răspuns „securityAccessDenied").
-
-## Următorii pași
-- UI grafic (WPF/WinForms) peste acest nucleu de consolă.
-- Service/revizii (resetări), valori live în timp real, salvare rapoarte.
-- Integrare `SecurityProvider` (nivel 2) după acordul cu Mercedes-Benz AG.
+Un VCI propriu (STM32H7) trebuie doar să implementeze `IUdsTransport`; restul aplicației rămâne neschimbat.

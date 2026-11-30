@@ -39,6 +39,10 @@ public sealed unsafe class J2534Native : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     public delegate int StartMsgFilterD(uint channelId, uint filterType,
         PassThruMsg* mask, PassThruMsg* pattern, PassThruMsg* flow, out uint filterId);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    public delegate int StopMsgFilterD(uint channelId, uint filterId);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    public delegate int IoctlD(uint handleId, uint ioctlId, IntPtr input, IntPtr output);
 
     public readonly OpenD PassThruOpen;
     public readonly CloseD PassThruClose;
@@ -47,6 +51,8 @@ public sealed unsafe class J2534Native : IDisposable
     public readonly ReadMsgsD PassThruReadMsgs;
     public readonly WriteMsgsD PassThruWriteMsgs;
     public readonly StartMsgFilterD PassThruStartMsgFilter;
+    public readonly StopMsgFilterD PassThruStopMsgFilter;
+    public readonly IoctlD PassThruIoctl;
 
     public J2534Native(string dllPath)
     {
@@ -58,6 +64,8 @@ public sealed unsafe class J2534Native : IDisposable
         PassThruReadMsgs = Get<ReadMsgsD>("PassThruReadMsgs");
         PassThruWriteMsgs = Get<WriteMsgsD>("PassThruWriteMsgs");
         PassThruStartMsgFilter = Get<StartMsgFilterD>("PassThruStartMsgFilter");
+        PassThruStopMsgFilter = Get<StopMsgFilterD>("PassThruStopMsgFilter");
+        PassThruIoctl = Get<IoctlD>("PassThruIoctl");
     }
 
     private T Get<T>(string name) where T : Delegate =>

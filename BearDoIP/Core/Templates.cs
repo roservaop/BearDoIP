@@ -1,0 +1,149 @@
+namespace BearDoIP.Core;
+
+/// <summary>Default files written to Documents\BearDoIP on first run.</summary>
+internal static class Templates
+{
+    public const string Procedure = """
+        // ȘABLON — fișierele care încep cu "_" sunt IGNORATE de aplicație.
+        // Copiază fișierul, redenumește-l (ex: mb_w205_reset_service.json), completează valorile
+        // REALE (ODX/CBF, documentație OEM sau trace propriu de pe mașină) și pune "validated": true
+        // abia după ce ai testat-o pe vehicul. Procedurile nevalidate cer confirmare suplimentară.
+        //
+        // "ecu":   "ask" = alegi calculatorul din listă | "obd" = calculatorul motor | "0x10" = adresă fixă
+        // "level": 1 = Resetări service | 2 = funcții avansate (vizibile când nivelul 2 e activ)
+        //
+        // Tipuri de pași:
+        //   session        { "value": 3 }                       0x10 (1=default, 3=extins)
+        //   testerPresent  { }                                   0x3E 00
+        //   read           { "did": "0xF190", "expect": "57" }   0x22, opțional verifică începutul datelor
+        //   write          { "did": "0x1234", "data": "00 01" }  0x2E
+        //   routine        { "rid": "0x0203", "sub": 1, "data": "", "expect": "" }  0x31
+        //   routineResult  { "rid": "0x0203", "expect": "00", "timeoutMs": 30000 } 0x31 03 până la rezultat
+        //   ecuReset       { "value": 1 }                        0x11
+        //   clearDtc       { }                                   0x14 FFFFFF
+        //   security       { "value": 1 }                        0x27 — NIVEL 3, refuzat fără autorizare OEM
+        //   raw            { "data": "31 01 02 03" }             cerere brută, verifică răspuns pozitiv
+        //   delay          { "ms": 1000 }
+        //   message        { "text": "Pornește motorul și apasă Da." }
+        // Orice pas poate avea "optional": true (eșecul nu oprește procedura) și "ecu": "0x.." (alt calculator).
+        {
+          "id": "exemplu-reset-service",
+          "title": "Resetare interval service (EXEMPLU — de completat)",
+          "category": "Resetări service",
+          "brand": "Mercedes-Benz",
+          "level": 1,
+          "validated": false,
+          "ecu": "ask",
+          "description": "Ce face procedura, pe ce modele/an a fost verificată și de cine.",
+          "preconditions": [ "Contact pus (KL15)", "Motor oprit", "Tensiune baterie peste 12 V" ],
+          "steps": [
+            { "type": "session", "value": 3 },
+            { "type": "read", "did": "0xF190", "optional": true },
+            { "type": "message", "text": "Confirmi resetarea intervalului de service?" },
+            { "type": "write", "did": "0x0000", "data": "00" },
+            { "type": "session", "value": 1, "optional": true }
+          ]
+        }
+        """;
+
+    public const string ObdClear = """
+        {
+          "id": "generic-obd-stergere",
+          "title": "Ștergere coduri OBD (mod 04)",
+          "category": "Utilitare",
+          "brand": "*",
+          "level": 1,
+          "validated": true,
+          "ecu": "obd",
+          "description": "Șterge codurile de emisii (OBD) și datele de monitorizare (readiness) din calculatorul motor, prin serviciul standard SAE J1979 mod 04. Martorul MIL se stinge dacă defectul nu mai este prezent.",
+          "preconditions": [ "Contact pus (KL15)", "Motor oprit" ],
+          "steps": [
+            { "type": "message", "text": "Se șterg codurile OBD și starea readiness (monitorizările trebuie refăcute prin rulare). Continui?" },
+            { "type": "raw", "data": "04" }
+          ]
+        }
+        """;
+
+    public const string CommTest = """
+        {
+          "id": "generic-test-comunicare",
+          "title": "Test comunicare + identificare",
+          "category": "Utilitare",
+          "brand": "*",
+          "level": 1,
+          "validated": true,
+          "ecu": "ask",
+          "description": "Doar citire: verifică dacă un calculator răspunde și afișează datele de identificare standard ISO 14229. Bun pentru a verifica adresarea înainte de a scrie o procedură nouă.",
+          "preconditions": [ "Contact pus (KL15)" ],
+          "steps": [
+            { "type": "testerPresent" },
+            { "type": "read", "did": "0xF190", "optional": true },
+            { "type": "read", "did": "0xF197", "optional": true },
+            { "type": "read", "did": "0xF187", "optional": true },
+            { "type": "read", "did": "0xF18A", "optional": true },
+            { "type": "read", "did": "0xF191", "optional": true },
+            { "type": "read", "did": "0xF195", "optional": true }
+          ]
+        }
+        """;
+
+    public const string EcuRestart = """
+        {
+          "id": "generic-restart-calculator",
+          "title": "Restart calculator (ECU reset)",
+          "category": "Utilitare",
+          "brand": "*",
+          "level": 1,
+          "validated": true,
+          "ecu": "ask",
+          "description": "Trimite UDS 11 01 (hard reset). Calculatorul repornește ca la scoaterea și punerea contactului. Util după anumite reglaje sau când un calculator nu mai răspunde corect.",
+          "preconditions": [ "Contact pus (KL15)", "Motor oprit", "Vehicul staționar" ],
+          "steps": [
+            { "type": "message", "text": "Calculatorul selectat va reporni. Continui?" },
+            { "type": "ecuReset", "value": 1 },
+            { "type": "delay", "ms": 2000 },
+            { "type": "testerPresent", "optional": true }
+          ]
+        }
+        """;
+
+    public const string LiveDefs = """
+        // ȘABLON valori reale OEM — copiază fără "_" în nume și completează cu DID-uri REALE.
+        // "ecu": adresa calculatorului ("0x10") sau "*" pentru oricare.
+        // Valoare = (întreg din octeții [start, start+len) big-endian) * scale + offset
+        // "format": "num" (implicit) | "hex" | "ascii"
+        {
+          "brand": "Mercedes-Benz",
+          "ecu": "0x10",
+          "params": [
+            { "name": "Exemplu temperatură", "unit": "°C", "did": "0x0000", "start": 0, "len": 1, "signed": false, "scale": 1, "offset": -40 },
+            { "name": "Exemplu presiune", "unit": "bar", "did": "0x0000", "start": 0, "len": 2, "scale": 0.01, "offset": 0 }
+          ]
+        }
+        """;
+
+    public const string DtcDefs = """
+        // ȘABLON descrieri coduri OEM — copiază fără "_" în nume.
+        // Cheie: "P0401" (orice sub-tip) sau "P0401-00" (cod + octet tip defect). Are prioritate față de lista generică.
+        {
+          "brand": "Mercedes-Benz",
+          "codes": {
+            "P0401": "Exemplu: debit EGR insuficient",
+            "U0100-87": "Exemplu: lipsă mesaje de la calculatorul motor"
+          }
+        }
+        """;
+
+    public const string Readme = """
+        BEAR DoIP — date editabile
+        ==========================
+        proceduri\     proceduri service (JSON). Vezi _SABLON_procedura.json.
+        valori\        DID-uri OEM pentru Valori reale. Vezi _SABLON_valori.json.
+        coduri\        descrieri coduri de eroare OEM. Vezi _SABLON_coduri.json.
+        rapoarte\      rapoartele generate (HTML — se deschid în browser, Ctrl+P → Salvare PDF).
+        inregistrari\  înregistrări valori reale (CSV) și trace UDS (TXT).
+
+        Fișierele care încep cu "_" sunt șabloane și sunt ignorate.
+        După ce modifici un fișier, apasă „Reîncarcă” în ecranul respectiv.
+        """;
+}

@@ -1,203 +1,321 @@
-using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
+using BearDoIP.Core;
 using BearDoIP.Transport;
 using BearDoIP.Transport.J2534;
-using BearDoIP.Uds;
+using BearDoIP.Views;
 
 namespace BearDoIP;
 
 public partial class MainWindow : Window
 {
-    private IUdsTransport? _transport;
-    private UdsClient? _uds;
-    private bool _is29 = true;
+    private readonly DiagContext _ctx;
+    private readonly Dictionary<string, UserControl> _views = new();
+    private readonly Dictionary<string, string> _discoveredVin = new();
+    private readonly DispatcherTimer _vbatTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private List<J2534Registry.Device> _devices = new();
-    private readonly ObservableCollection<DtcRow> _rows = new();
-
-    public sealed class DtcRow
-    {
-        public string Ecu { get; init; } = "";
-        public string Code { get; init; } = "";
-        public string Status { get; init; } = "";
-    }
 
     public MainWindow()
     {
         InitializeComponent();
-        GridDtc.ItemsSource = _rows;
+        _ctx = new DiagContext(Log);
+        _ctx.PropertyChanged += Ctx_PropertyChanged;
+        _vbatTimer.Tick += Vbat_Tick;
+
+        var ver = typeof(MainWindow).Assembly.GetName().Version;
+        TxtVersion.Text = $"v{ver?.ToString(3)} · DoIP · J2534 · UDS · nivel {(int)FeatureCatalog.ImplementedLevel} activ";
+
+        try { DataFiles.EnsureDefaults(); } catch (Exception ex) { Log("Date: " + ex.Message); }
+        // Libraries were constructed before the defaults existed on first run → reload once.
+        _ctx.Procedures.Reload();
+        _ctx.LiveDefs.Reload();
+        _ctx.DtcDb.Reload();
+
+        foreach (var p in VehicleProfile.All) CmbProfile.Items.Add(p);
+        CmbProfile.SelectedIndex = 0;
         LoadJ2534Devices();
+        BuildNav();
+        Log($"Date editabile: {DataFiles.Root}");
+        Log($"Proceduri: {_ctx.Procedures.All.Count} · definiții OEM coduri: {_ctx.DtcDb.OemCount}");
     }
 
+    // ------------------------------------------------------------------ navigation
+    private void BuildNav()
+    {
+        RadioButton? first = null;
+        foreach (var grp in FeatureCatalog.All.GroupBy(f => f.Level))
+        {
+            NavPanel.Children.Add(new TextBlock
+            {
+                Text = FeatureCatalog.LevelTitle(grp.Key),
+                Style = (Style)FindResource("NavHeader"),
+            });
+            foreach (var f in grp)
+            {
+                var row = new DockPanel { LastChildFill = true };
+                if (!f.Implemented)
+                {
+                    var badge = new TextBlock
+                    {
+                        Text = f.Level == AccessLevel.Nivel3 ? "🔒" : "curând",
+                        FontSize = 10.5,
+                        Foreground = (Brush)FindResource("TextMid"),
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    DockPanel.SetDock(badge, Dock.Right);
+                    row.Children.Add(badge);
+                }
+                var glyph = new TextBlock { Text = f.Glyph, Width = 28, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(glyph, Dock.Left);
+                row.Children.Add(glyph);
+                row.Children.Add(new TextBlock
+                {
+                    Text = f.Title,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Opacity = f.Implemented ? 1.0 : 0.55,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+
+                var rb = new RadioButton
+                {
+                    GroupName = "nav",
+                    Style = (Style)FindResource("NavItem"),
+                    Content = row,
+                    ToolTip = f.Description,
+                };
+                var feature = f;
+                rb.Checked += (_, _) => Navigate(feature);
+                NavPanel.Children.Add(rb);
+                first ??= rb;
+            }
+        }
+        if (first != null) first.IsChecked = true;
+    }
+
+    private void Navigate(Feature f)
+    {
+        UserControl view;
+        if (!f.Implemented)
+        {
+            view = new PlaceholderView(f);
+        }
+        else if (_views.TryGetValue(f.Id, out var cached))
+        {
+            view = cached;
+        }
+        else
+        {
+            view = f.Id switch
+            {
+                "vehicle" => new VehicleView(_ctx),
+                "dtc" => new DtcView(_ctx),
+                "live" => new LiveView(_ctx),
+                "service" => new ServiceView(_ctx),
+                "report" => new ReportView(_ctx),
+                "expert" => new ExpertView(_ctx),
+                _ => new PlaceholderView(f),
+            };
+            _views[f.Id] = view;
+        }
+        Host.Content = view;
+        (view as IFeatureView)?.OnShown();
+    }
+
+    // ------------------------------------------------------------------ connection
     private void LoadJ2534Devices()
     {
         try
         {
             _devices = J2534Registry.List();
             CmbDevice.Items.Clear();
-            foreach (var d in _devices) CmbDevice.Items.Add($"{d.Name}  —  {d.DllPath}");
+            foreach (var d in _devices) CmbDevice.Items.Add(d.Name);
             if (CmbDevice.Items.Count > 0) CmbDevice.SelectedIndex = 0;
+            Log(_devices.Count == 0 ? "Niciun driver J2534 instalat." : $"Drivere J2534: {string.Join(", ", _devices.Select(d => d.Name))}");
         }
         catch (Exception ex) { Log("Registru J2534: " + ex.Message); }
     }
 
-    private void Transport_Changed(object sender, RoutedEventArgs e)
+    private void Transport_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (PanelDoip == null || PanelJ2534 == null) return; // fires during InitializeComponent
-        var doip = RbDoip.IsChecked == true;
+        var doip = CmbTransport.SelectedIndex == 0;
         PanelDoip.Visibility = doip ? Visibility.Visible : Visibility.Collapsed;
         PanelJ2534.Visibility = doip ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private async void Discover_Click(object sender, RoutedEventArgs e)
+    {
+        Log("DoIP: caut vehicule/gateway pe rețea (UDP 13400)…");
+        var list = await Task.Run(() => DoipTransport.Discover(2000));
+        if (list.Count == 0)
+        {
+            Log("Niciun răspuns DoIP. Verifică cablul Ethernet, adresa IP a PC-ului (169.254.x.x / DHCP) și contactul.");
+            return;
+        }
+        foreach (var en in list)
+        {
+            Log($"  {en.Ip}   adresă logică 0x{en.LogicalAddr:X4}   VIN {en.Vin}");
+            if (!string.IsNullOrWhiteSpace(en.Vin)) _discoveredVin[en.Ip] = en.Vin;
+        }
+        TxtIp.Text = list[0].Ip;
+    }
+
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
-        if (_transport != null) return;
+        if (_ctx.Session != null) return;
+        var prof = CmbProfile.SelectedItem as VehicleProfile ?? VehicleProfile.MercedesCan29;
         IUdsTransport t;
+        TransportKind kind;
+        string? knownVin = null;
         try
         {
-            if (RbDoip.IsChecked == true)
+            if (CmbTransport.SelectedIndex == 0)
             {
                 var ip = TxtIp.Text.Trim();
-                if (string.IsNullOrEmpty(ip)) ip = "169.254.100.1";
+                if (ip.Length == 0) ip = "169.254.100.1";
                 t = new DoipTransport(ip);
-                _is29 = true;
-                Log($"DoIP: conectare la {ip} …");
+                kind = TransportKind.DoIP;
+                _discoveredVin.TryGetValue(ip, out knownVin);
             }
             else
             {
-                if (_devices.Count == 0 || CmbDevice.SelectedIndex < 0) { Log("Niciun driver J2534 selectat."); return; }
-                _is29 = Chk29.IsChecked == true;
-                t = new J2534Transport(_devices[CmbDevice.SelectedIndex].DllPath);
-                Log($"J2534: {_devices[CmbDevice.SelectedIndex].Name} …");
+                if (CmbDevice.SelectedIndex < 0 || CmbDevice.SelectedIndex >= _devices.Count)
+                {
+                    Log("Niciun driver J2534 selectat.");
+                    return;
+                }
+                var d = _devices[CmbDevice.SelectedIndex];
+                t = new J2534Transport(d.DllPath, d.Name, prof.Is29);
+                kind = TransportKind.J2534;
             }
         }
-        catch (Exception ex) { Log("Eroare inițializare: " + ex.Message); return; }
+        catch (Exception ex) { Log("Eroare inițializare adaptor: " + ex.Message); return; }
 
         BtnConnect.IsEnabled = false;
-        var ok = await Task.Run(() => { try { return t.Open(); } catch { return false; } });
+        SetStatus("Conectare…", "Amber");
+        Log($"Conectare: {t.Name} · {prof.Name}");
+        var ok = await Task.Run(() =>
+        {
+            try { return t.Open(); }
+            catch (Exception ex) { Log("Open: " + ex.Message); return false; }
+        });
         if (!ok)
         {
-            Log("Conectare eșuată. Verifică IP-ul/driverul și legătura la mașină.");
+            if (t is J2534Transport j && j.LastError.Length > 0) Log(j.LastError);
+            Log("Conectare eșuată. Verifică adaptorul, cablul și contactul (KL15).");
             t.Dispose();
             BtnConnect.IsEnabled = true;
+            SetStatus("Deconectat", "Danger");
             return;
         }
-        _transport = t;
-        _uds = new UdsClient(t);
-        SetConnected(true);
-        Log("Conectat.");
 
-        var uds = _uds;
-        var is29 = _is29;
-        var vinTarget = is29 ? 0x10 : 0x7E8;
-        var vin = await Task.Run(() => { uds.Select(vinTarget, is29); return uds.ReadVin(); });
-        TxtVin.Text = string.IsNullOrEmpty(vin) ? "(indisponibil)" : vin;
-        if (!string.IsNullOrEmpty(vin)) Log("VIN: " + vin);
+        var session = new DiagSession(t, kind, prof.Is29);
+        _ctx.Ecus.Clear();
+        _ctx.Dtcs.Clear();
+        _ctx.Profile = prof;
+        _ctx.Vin = knownVin ?? "";
+        _ctx.Session = session;
+        SetConnectedUi(true);
+        Log("Conectat.");
+        if (t is DoipTransport dt) Log($"DoIP: routing activation OK, gateway 0x{dt.EntityAddr:X4}.");
+
+        if (_ctx.Vin.Length == 0)
+        {
+            try
+            {
+                var first = _ctx.DefaultEcu().Address;
+                var vin = await session.RunAsync(u => { u.Select(first); return u.ReadVin(); });
+                if (vin.Length == 17) _ctx.Vin = vin;
+                else Log("VIN indisponibil la conectare — va fi căutat la scanarea calculatoarelor.");
+            }
+            catch (Exception ex) { Log("VIN: " + ex.Message); }
+        }
+        _vbatTimer.Start();
+        Vbat_Tick(null, EventArgs.Empty);
     }
 
-    private void Disconnect_Click(object sender, RoutedEventArgs e)
+    private async void Disconnect_Click(object sender, RoutedEventArgs e)
     {
-        try { _transport?.Dispose(); } catch { }
-        _transport = null; _uds = null;
-        _rows.Clear(); TxtVin.Text = "—"; TxtSummary.Text = "";
-        SetConnected(false);
+        var s = _ctx.Session;
+        if (s == null) return;
+        _vbatTimer.Stop();
+        _ctx.Session = null; // screens stop their loops on this
+        BtnDisconnect.IsEnabled = false;
+        await s.CloseAsync();
+        SetConnectedUi(false);
+        TxtVbat.Text = "—";
         Log("Deconectat.");
     }
 
-    private async void Scan_Click(object sender, RoutedEventArgs e)
+    private async void Vbat_Tick(object? sender, EventArgs e)
     {
-        if (_uds == null) return;
-        var uds = _uds;
-        var is29 = _is29;
-        SetActionsEnabled(false);
-        _rows.Clear();
-        Log("Scanez ECU-urile și citesc codurile…");
-
-        var result = await Task.Run(() =>
+        var s = _ctx.Session;
+        if (s == null) return;
+        try
         {
-            var list = new List<DtcRow>();
-            int ecu = 0, dtc = 0;
-            foreach (var a in Candidates(is29))
+            var (ran, v) = await s.TryRunAsync(_ => s.Transport.ReadBatteryVoltage());
+            if (!ran) return;
+            if (v is double volts)
             {
-                uds.Select(a, is29);
-                if (!uds.DiagnosticSession(0x03).Positive) continue;
-                ecu++;
-                var r = uds.ReadDtc(0xFF);
-                if (r.Positive && r.Sid == 0x59)
-                {
-                    foreach (var d in DtcCodec.ParseUds1902(r.Raw))
-                    {
-                        list.Add(new DtcRow { Ecu = $"0x{a:X2}", Code = d.Code, Status = $"0x{d.Status:X2}" });
-                        dtc++;
-                    }
-                }
-                uds.DiagnosticSession(0x01);
+                TxtVbat.Text = $"{volts:0.0} V";
+                TxtVbat.Foreground = (Brush)FindResource(volts < 12.0 ? "Amber" : "Lime");
             }
-            return (list, ecu, dtc);
-        });
-
-        foreach (var row in result.list) _rows.Add(row);
-        TxtSummary.Text = $"{result.ecu} ECU-uri · {result.dtc} coduri";
-        Log($"Gata: {result.ecu} ECU-uri, {result.dtc} coduri.");
-        SetActionsEnabled(true);
+            else TxtVbat.Text = "—";
+        }
+        catch { /* session closed meanwhile */ }
     }
 
-    private async void Clear_Click(object sender, RoutedEventArgs e)
+    private void Ctx_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_uds == null) return;
-        var choice = MessageBox.Show(
-            "Se trimite ștergerea (UDS 14) pe toate ECU-urile găsite. Continui?",
-            "Confirmare ștergere", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (choice != MessageBoxResult.Yes) return;
-
-        var uds = _uds;
-        var is29 = _is29;
-        SetActionsEnabled(false);
-        var cleared = await Task.Run(() =>
+        if (e.PropertyName == nameof(DiagContext.Vin))
         {
-            int n = 0;
-            foreach (var a in Candidates(is29))
+            TxtVin.Text = _ctx.Vin.Length == 0 ? "—" : _ctx.Vin;
+            if (_ctx.Vin.Length == 17)
             {
-                uds.Select(a, is29);
-                if (!uds.DiagnosticSession(0x03).Positive) continue;
-                var r = uds.ClearDtc(0xFFFFFF);
-                if (r.Positive && r.Sid == 0x54) n++;
-                uds.DiagnosticSession(0x01);
+                Log("VIN: " + _ctx.Vin);
+                var p = VehicleProfile.ByVin(_ctx.Vin);
+                if (p != null && p != _ctx.Profile)
+                    Log($"Sugestie: VIN-ul indică profilul „{p.Name}”. Reconectează cu acest profil.");
             }
-            return n;
-        });
-        _rows.Clear();
-        Log($"Ștergere reușită pe {cleared} ECU.");
-        SetActionsEnabled(true);
+        }
     }
 
-    private static int[] Candidates(bool is29) => is29
-        ? Enumerable.Range(0x00, 0x41).ToArray()
-        : new[] { 0x7E8, 0x7E9, 0x7EA, 0x7EB, 0x726, 0x72E, 0x760, 0x768 };
-
-    private void SetConnected(bool c)
+    private void SetConnectedUi(bool c)
     {
-        StatusDot.Fill = (SolidColorBrush)FindResource(c ? "Lime" : "Danger");
-        StatusText.Text = c ? "Conectat" : "Deconectat";
+        SetStatus(c ? "Conectat" : "Deconectat", c ? "Lime" : "Danger");
         BtnConnect.IsEnabled = !c;
         BtnDisconnect.IsEnabled = c;
-        BtnScan.IsEnabled = c;
-        BtnClear.IsEnabled = c;
+        CmbTransport.IsEnabled = !c;
+        CmbProfile.IsEnabled = !c;
+        PanelDoip.IsEnabled = !c;
+        PanelJ2534.IsEnabled = !c;
+        if (!c) TxtVin.Text = _ctx.Vin.Length == 0 ? "—" : _ctx.Vin;
+        (Host.Content as IFeatureView)?.OnShown();
     }
 
-    private void SetActionsEnabled(bool b)
+    private void SetStatus(string text, string brushKey)
     {
-        BtnScan.IsEnabled = b;
-        BtnClear.IsEnabled = b;
-        BtnDisconnect.IsEnabled = b;
+        StatusText.Text = text;
+        StatusDot.Fill = (Brush)FindResource(brushKey);
     }
 
-    private void Log(string msg)
+    private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        Dispatcher.Invoke(() =>
+        _vbatTimer.Stop();
+        try { _ctx.Session?.Dispose(); } catch { }
+    }
+
+    // ------------------------------------------------------------------ log
+    public void Log(string msg)
+    {
+        Dispatcher.InvokeAsync(() =>
         {
+            if (TxtLog.Text.Length > 200_000) TxtLog.Text = TxtLog.Text[^100_000..];
             TxtLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {msg}\n");
-            TxtLog.CaretIndex = TxtLog.Text.Length;
+            TxtLog.ScrollToEnd();
         });
     }
 }

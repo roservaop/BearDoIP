@@ -6,7 +6,6 @@ namespace BearDoIP.Transport;
 /// <summary>
 /// ISO 13400 (DoIP) transport. Works against a DoIP gateway or a VCI that bridges the car's
 /// DoIP segment onto the PC network (e.g. SDConnect 4 in DoIP mode, or our own STM32 VCI).
-/// Port of the Android app's DoIP client, same protocol.
 /// </summary>
 public sealed class DoipTransport : IUdsTransport
 {
@@ -17,7 +16,14 @@ public sealed class DoipTransport : IUdsTransport
     private NetworkStream? _stream;
     private int _target;
 
+    /// <summary>Logical address of the DoIP entity (gateway) from routing activation.</summary>
     public int EntityAddr { get; private set; }
+
+    /// <summary>Functional logical address used for fast ECU discovery (ISO 13400 default 0xE400).</summary>
+    public int FunctionalAddr { get; set; } = 0xE400;
+
+    public string Name => $"DoIP {_host}";
+    public int ProbeTimeoutMs => 400;
 
     // payload types
     private const int PtVehicleIdReq = 0x0001;
@@ -44,7 +50,6 @@ public sealed class DoipTransport : IUdsTransport
         if (!_tcp.ConnectAsync(IPAddress.Parse(ResolveHost(_host)), _port).Wait(3000))
             return false;
         _stream = _tcp.GetStream();
-        _stream.ReadTimeout = 4000;
         return RoutingActivation();
     }
 
@@ -62,7 +67,7 @@ public sealed class DoipTransport : IUdsTransport
         payload[1] = (byte)_sourceAddr;
         payload[2] = (byte)activationType;
         Send(PtRoutingActReq, payload);
-        var (pt, resp) = Recv();
+        var (pt, resp) = Recv(3000);
         if (pt != PtRoutingActResp || resp.Length < 5) return false;
         EntityAddr = (resp[2] << 8) | resp[3];
         return resp[4] == RoutingOk;
@@ -70,39 +75,64 @@ public sealed class DoipTransport : IUdsTransport
 
     public void SetTarget(int ecuAddress, bool is29bit = true) => _target = ecuAddress;
 
-    public byte[] Request(byte[] uds, int timeoutMs = 4000)
+    public byte[] Request(byte[] uds, int timeoutMs = 3000)
     {
-        var payload = new byte[4 + uds.Length];
-        payload[0] = (byte)(_sourceAddr >> 8);
-        payload[1] = (byte)_sourceAddr;
-        payload[2] = (byte)(_target >> 8);
-        payload[3] = (byte)_target;
-        Array.Copy(uds, 0, payload, 4, uds.Length);
-        Send(PtDiag, payload);
+        if (_stream == null) return Array.Empty<byte>();
+        Drain();
+        SendDiag(_target, uds);
 
         var until = Environment.TickCount64 + timeoutMs;
-        while (Environment.TickCount64 < until)
+        while (true)
         {
-            var (pt, resp) = Recv();
+            var left = until - Environment.TickCount64;
+            if (left <= 0) return Array.Empty<byte>();
+            var (pt, resp) = Recv((int)left);
             switch (pt)
             {
                 case PtDiagAck:
                     continue; // positive ack, the real answer follows
                 case PtDiagNack:
-                    return Array.Empty<byte>();
+                    return Array.Empty<byte>(); // unknown target / not reachable
                 case PtAliveReq:
-                    Send(PtAliveResp, new[] { (byte)(_sourceAddr >> 8), (byte)_sourceAddr });
+                    Send(PtAliveResp, Addr2(_sourceAddr));
                     continue;
                 case PtDiag:
-                    if (resp.Length <= 4) return Array.Empty<byte>();
-                    var outp = new byte[resp.Length - 4];
-                    Array.Copy(resp, 4, outp, 0, outp.Length);
+                    if (resp.Length <= 4) continue;
+                    var src = (resp[0] << 8) | resp[1];
+                    if (src != _target) continue; // stray answer from another ECU
+                    var outp = resp[4..];
+                    if (outp.Length >= 3 && outp[0] == 0x7F && outp[2] == 0x78)
+                    {
+                        until = Environment.TickCount64 + 5000; // P2* extended timing
+                        continue;
+                    }
                     return outp;
                 case -1:
                     return Array.Empty<byte>();
+                default:
+                    continue;
             }
         }
-        return Array.Empty<byte>();
+    }
+
+    /// <summary>Functional TesterPresent: every ECU behind the gateway that answers is listed.</summary>
+    public List<int>? DiscoverEcus(int timeoutMs)
+    {
+        if (_stream == null) return null;
+        var found = new SortedSet<int>();
+        Drain();
+        SendDiag(FunctionalAddr, new byte[] { 0x3E, 0x00 });
+        var until = Environment.TickCount64 + timeoutMs;
+        while (true)
+        {
+            var left = until - Environment.TickCount64;
+            if (left <= 0) break;
+            var (pt, resp) = Recv((int)left);
+            if (pt == -1 || pt == PtDiagNack) break;
+            if (pt == PtAliveReq) { Send(PtAliveResp, Addr2(_sourceAddr)); continue; }
+            if (pt == PtDiag && resp.Length >= 5) found.Add((resp[0] << 8) | resp[1]);
+        }
+        return found.ToList();
     }
 
     // ---- UDP discovery (static helper) ---------------------------------------------------
@@ -110,7 +140,7 @@ public sealed class DoipTransport : IUdsTransport
 
     public static List<Entity> Discover(int timeoutMs = 1500, string broadcast = "255.255.255.255")
     {
-        var found = new Dictionary<int, Entity>();
+        var found = new Dictionary<string, Entity>();
         try
         {
             using var udp = new UdpClient { EnableBroadcast = true };
@@ -125,7 +155,7 @@ public sealed class DoipTransport : IUdsTransport
                 try { pkt = udp.Receive(ref ep); }
                 catch { break; }
                 var e = ParseAnnounce(pkt, ep);
-                if (e is { } ent) found[ent.LogicalAddr] = ent;
+                if (e is { } ent) found[$"{ent.Ip}/{ent.LogicalAddr}"] = ent;
             }
         }
         catch { /* ignore discovery errors */ }
@@ -137,12 +167,25 @@ public sealed class DoipTransport : IUdsTransport
         if (d.Length < 8 || ((d[2] << 8) | d[3]) != PtVehicleAnnounce) return null;
         var p = d[8..];
         if (p.Length < 19) return null;
-        var vin = System.Text.Encoding.ASCII.GetString(p, 0, 17).Trim();
+        var vin = System.Text.Encoding.ASCII.GetString(p, 0, 17).Trim('\0', ' ');
         var la = (p[17] << 8) | p[18];
         return new Entity(ep?.Address.ToString() ?? "", la, vin);
     }
 
     // ---- framing -------------------------------------------------------------------------
+    private static byte[] Addr2(int a) => new[] { (byte)(a >> 8), (byte)a };
+
+    private void SendDiag(int target, byte[] uds)
+    {
+        var payload = new byte[4 + uds.Length];
+        payload[0] = (byte)(_sourceAddr >> 8);
+        payload[1] = (byte)_sourceAddr;
+        payload[2] = (byte)(target >> 8);
+        payload[3] = (byte)target;
+        Array.Copy(uds, 0, payload, 4, uds.Length);
+        Send(PtDiag, payload);
+    }
+
     private static byte[] Header(int payloadType, byte[] payload)
     {
         var h = new byte[8 + payload.Length];
@@ -162,15 +205,33 @@ public sealed class DoipTransport : IUdsTransport
         _stream.Flush();
     }
 
-    private (int, byte[]) Recv()
+    /// <summary>Throw away late answers from a previous request so they can't be mistaken for the next one.</summary>
+    private void Drain()
     {
         try
         {
+            while (_stream != null && _stream.DataAvailable)
+            {
+                var (pt, _) = Recv(200);
+                if (pt == -1) break;
+                if (pt == PtAliveReq) Send(PtAliveResp, Addr2(_sourceAddr));
+            }
+        }
+        catch { /* ignore */ }
+    }
+
+    private (int, byte[]) Recv(int timeoutMs)
+    {
+        try
+        {
+            _stream!.ReadTimeout = Math.Max(20, timeoutMs);
             var h = ReadExactly(8);
             if (h == null) return (-1, Array.Empty<byte>());
+            if (h[0] != 0x02 || h[1] != 0xFD) return (-1, Array.Empty<byte>());
             var pt = (h[2] << 8) | h[3];
             var len = (h[4] << 24) | (h[5] << 16) | (h[6] << 8) | h[7];
             if (len < 0 || len > (1 << 20)) return (-1, Array.Empty<byte>());
+            _stream.ReadTimeout = 2000; // the rest of a started frame comes right away
             var body = len == 0 ? Array.Empty<byte>() : ReadExactly(len);
             if (body == null) return (-1, Array.Empty<byte>());
             return (pt, body);
@@ -195,5 +256,6 @@ public sealed class DoipTransport : IUdsTransport
     {
         try { _stream?.Dispose(); } catch { }
         try { _tcp?.Dispose(); } catch { }
+        _stream = null;
     }
 }
