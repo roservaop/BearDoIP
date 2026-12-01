@@ -20,19 +20,25 @@ internal static unsafe class CanCsvRecorder
         Check(api.PassThruOpen(IntPtr.Zero, out uint device), "Deschidere adaptor");
         try
         {
-            Check(api.PassThruConnect(device, Can, mode, baud, out uint channel), "Deschidere CAN brut");
-            try
-            {
-                if (mode != Extended) AllowAll(api, channel, 0);
-                if (mode != 0) AllowAll(api, channel, Extended);
-                using var output = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(true));
-                output.WriteLine("timestamp_adapter_us,can_id,id_bits,dlc,data_hex");
-                output.Flush();
-                ReadFrames(api, channel, output, stop, progress);
-            }
-            finally { api.PassThruDisconnect(channel); }
+            RecordOnDevice(api, device, baud, mode, path, stop, progress);
         }
         finally { api.PassThruClose(device); }
+    }
+
+    internal static void RecordOnDevice(J2534Native api, uint device, uint baud, uint mode, string path,
+        CancellationToken stop, IProgress<(long Frames, long Overflows)> progress)
+    {
+        Check(api.PassThruConnect(device, Can, mode, baud, out uint channel), "Deschidere CAN brut");
+        try
+        {
+            if (mode != Extended) AllowAll(api, channel, 0);
+            if (mode != 0) AllowAll(api, channel, Extended);
+            using var output = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(true));
+            output.WriteLine("timestamp_adapter_us,can_id,id_bits,dlc,data_hex");
+            output.Flush();
+            ReadFrames(api, channel, output, stop, progress);
+        }
+        finally { api.PassThruDisconnect(channel); }
     }
 
     private static void AllowAll(J2534Native api, uint channel, uint flags)
