@@ -256,6 +256,23 @@ public sealed unsafe class J2534Transport : IUdsTransport
     /// <summary>Functional request ids found by the last <see cref="ScanCan11"/> (for the log).</summary>
     public List<int> FunctionalIds { get; private set; } = new();
 
+    internal void RecordCsv(uint baud, uint mode, string path, CancellationToken stop,
+        IProgress<(long Frames, long Overflows)> progress)
+    {
+        if (!_opened) throw new IOException("Adaptor închis.");
+        if (_connected)
+        {
+            var rc = _n.PassThruDisconnect(_chan);
+            if (rc != 0) throw new IOException("Comutare canal: " + ErrorText(rc));
+            _connected = _hasFilter = false;
+        }
+        try { CanCsvRecorder.RecordOnDevice(_n, _dev, baud, mode, path, stop, progress); }
+        finally
+        {
+            if (!ConnectIso()) throw new IOException("Reluarea diagnozei a eșuat. Reconectează adaptorul în aplicație. " + LastError);
+        }
+    }
+
     public double? ReadBatteryVoltage()
     {
         if (!_opened) return null;
