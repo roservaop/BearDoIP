@@ -82,19 +82,16 @@ public partial class VehicleView : UserControl, IFeatureView
                     {
                         ct.ThrowIfCancellationRequested();
                         if (ecu.State != "răspunde" || ecu.HasExplicitName) continue;
-                        if (series is "177" or null)
-                        {
-                            var label = VehicleCatalog.Name177(ecu.SystemName);
-                            if (label == null && u.TrySelect(ecu.Address, _ctx.Log))
-                                label = VehicleCatalog.Name177(EcuScanner.ReadText(u, 0xF19E));
-                            if (label != null) ecu.Name = label;
-                        }
-                        else if (s.Kind == TransportKind.J2534 && !s.Is29 && string.IsNullOrEmpty(ecu.SystemName)
+                        var label = VehicleCatalog.DiagnosticName(ecu.SystemName);
+                        if (label == null && u.TrySelect(ecu.Address, _ctx.Log))
+                            label = VehicleCatalog.DiagnosticName(EcuScanner.ReadText(u, 0xF19E));
+                        if (label != null) ecu.Name = label;
+                        else if (series is ("203" or "209" or "211" or "219") && s.Kind == TransportKind.J2534 && !s.Is29 && string.IsNullOrEmpty(ecu.SystemName)
                             && (ecu.Name.StartsWith("Calculator ") || ecu.Name.EndsWith("(candidat din export CAN)")))
                         {
                             var profile = series is "203" or "209" ? VehicleProfile.Mercedes203209 : VehicleProfile.Mercedes211219;
-                            ecu.Name = MercedesCanReference.Lookup(profile.Id, ecu.Address) is string label
-                                ? $"{label} (candidat din export CAN)" : "Calculator " + ecu.AddressText;
+                            ecu.Name = MercedesCanReference.Lookup(profile.Id, ecu.Address) is string candidate
+                                ? $"{candidate} (candidat din export CAN)" : "Calculator " + ecu.AddressText;
                         }
                     }
                     return true;
@@ -145,11 +142,16 @@ public partial class VehicleView : UserControl, IFeatureView
         try
         {
             var ident = await s.RunAsync(u => EcuScanner.ReadIdent(u, ecu.Address));
+            var system = ident.FirstOrDefault(k => k.Key.Contains("F197")).Value;
+            var dataset = ident.FirstOrDefault(k => k.Key.Contains("F19E")).Value;
+            var mercedes = _ctx.Profile.Brand == "Mercedes-Benz" || VehicleCatalog.Series(_ctx.Vin) != null;
+            if (mercedes && (VehicleCatalog.Definition(dataset) ?? VehicleCatalog.Definition(system)) is { } definition)
+                ident.Add(new("Fișier de referință din catalog", $"{definition.Variant}.smr-d · ODX {definition.Odx} · revizia {definition.Revision}"));
             ecu.Ident = ident;
             ListIdent.ItemsSource = ident;
-            var name = ident.FirstOrDefault(k => k.Key.Contains("F197")).Value;
-            if (_ctx.Profile.Brand == "Mercedes-Benz" && VehicleCatalog.Series(_ctx.Vin) is ("177" or null))
-                name = VehicleCatalog.Name177(name) ?? VehicleCatalog.Name177(ident.FirstOrDefault(k => k.Key.Contains("F19E")).Value) ?? name;
+            var name = system;
+            if (mercedes)
+                name = VehicleCatalog.DiagnosticName(dataset) ?? VehicleCatalog.DiagnosticName(system) ?? name;
             if (string.IsNullOrWhiteSpace(name))
                 name = EcuNameLibrary.FromMercedesPartNumber(ident.FirstOrDefault(k => k.Key.Contains("F111")).Value ?? "");
             if (!string.IsNullOrWhiteSpace(name) && !ecu.HasExplicitName && _ctx.EcuNames.Lookup(_ctx.Profile.Brand, ecu.Address) == null)
