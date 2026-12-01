@@ -97,12 +97,12 @@ public partial class ExpertView : UserControl, IFeatureView
     private void Capture_Click(object sender, RoutedEventArgs e)
     {
         if (Window.GetWindow(this) is not MainWindow owner) return;
-        if (_ctx.Session != null || !owner.BtnConnect.IsEnabled)
+        if (_ctx.Session == null && !owner.BtnConnect.IsEnabled)
         {
-            MessageBox.Show(owner, "Deconectează sesiunea de diagnoză înainte de a porni captura CAN.", "Înregistrare CAN");
+            MessageBox.Show(owner, "Așteaptă finalizarea conexiunii.", "Înregistrare CAN");
             return;
         }
-        try { new CanCaptureWindow { Owner = owner }.ShowDialog(); }
+        try { new CanCaptureWindow(_ctx.Session) { Owner = owner }.ShowDialog(); }
         catch (Exception ex) { Append("Captură CAN: " + ex.Message); }
     }
 
