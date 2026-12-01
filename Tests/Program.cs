@@ -11,6 +11,8 @@ void Check(bool condition, string label)
 Check(DtcCodec.ParseUds([0x59,2,0xFF]).Count == 0, "empty valid report");
 Check(!DtcCodec.IsUdsReport([0x59,2,0xFF,1,2,3]), "truncated report");
 Check(!DtcCodec.IsUdsReport([0x59,1,0xFF]), "wrong subfunction");
+Check(DtcCodec.ParseUds([0x59,2,0x20,1,2,3,1]).Count == 0, "unsupported status bits excluded");
+Check(DtcCodec.ParseUds([0x59,2,0x20,1,2,3,0x21]).Single().Status == 0x20, "history is not active");
 var code = DtcCodec.ParseUds([0x59,2,0xFF,4,1,0x13,2]).Single();
 Check(code.Full == "P0401-13" && DtcCodec.IsRelevant(code.Status), "code and status");
 Check(!UdsResponse.IsPresence([0x7F,0x3E,0x25]), "gateway subnet timeout");
