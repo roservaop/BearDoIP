@@ -1,0 +1,35 @@
+<Window x:Class="BearDoIP.Views.CanCaptureWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Înregistrare CAN brut" Width="640" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource Bg}" Foreground="{StaticResource TextHi}" Closing="OnClosing">
+    <StackPanel Margin="20">
+        <TextBlock Text="Înregistrare CAN în CSV" FontSize="20" FontWeight="Bold"/>
+        <TextBlock Text="Înregistrează cadrele CAN clasic primite pe canalul adaptorului. Fișierul se scrie continuu în timpul capturii." Margin="0,6,0,14" TextWrapping="Wrap"/>
+        <StackPanel x:Name="Options">
+            <TextBlock Text="Adaptor J2534"/>
+            <ComboBox x:Name="Device" DisplayMemberPath="Name" Margin="0,4,0,12"/>
+            <WrapPanel>
+                <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="Viteza magistralei"/>
+                    <ComboBox x:Name="Speed" SelectedIndex="0">
+                        <ComboBoxItem Content="500 kbit/s" Tag="500000"/><ComboBoxItem Content="250 kbit/s" Tag="250000"/>
+                        <ComboBoxItem Content="125 kbit/s" Tag="125000"/><ComboBoxItem Content="1 Mbit/s" Tag="1000000"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="Identificatori CAN"/>
+                    <ComboBox x:Name="Format" SelectedIndex="0">
+                        <ComboBoxItem Content="Toți (11 și 29 biți)" Tag="2048"/>
+                        <ComboBoxItem Content="11 biți" Tag="0"/><ComboBoxItem Content="29 biți" Tag="256"/>
+                    </ComboBox>
+                </StackPanel>
+            </WrapPanel>
+        </StackPanel>
+        <WrapPanel Margin="0,16,0,8">
+            <Button x:Name="Start" Content="Pornește înregistrarea…" Click="Start_Click"/>
+            <Button x:Name="Stop" Content="Oprește și finalizează CSV" Click="Stop_Click" IsEnabled="False" Style="{StaticResource Ghost}" Margin="8,0,0,0"/>
+        </WrapPanel>
+        <TextBlock x:Name="Status" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Counter" Margin="0,4,0,0"/>
+        <TextBlock x:Name="Destination" TextWrapping="Wrap" Margin="0,4,0,0"/>
+    </StackPanel>
+</Window>
