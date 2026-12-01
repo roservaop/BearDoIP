@@ -75,14 +75,14 @@ public partial class VehicleView : UserControl, IFeatureView
                 if (vin.Length == 17) _ctx.Vin = vin;
             }
             var series = VehicleCatalog.Series(_ctx.Vin);
-            if (series != null)
+            if (series != null || prof.Brand == "Mercedes-Benz")
                 await s.RunAsync(u =>
                 {
                     foreach (var ecu in found)
                     {
                         ct.ThrowIfCancellationRequested();
                         if (ecu.State != "răspunde" || ecu.HasExplicitName) continue;
-                        if (series == "177")
+                        if (series is "177" or null)
                         {
                             var label = VehicleCatalog.Name177(ecu.SystemName);
                             if (label == null && u.TrySelect(ecu.Address, _ctx.Log))
@@ -148,7 +148,7 @@ public partial class VehicleView : UserControl, IFeatureView
             ecu.Ident = ident;
             ListIdent.ItemsSource = ident;
             var name = ident.FirstOrDefault(k => k.Key.Contains("F197")).Value;
-            if (VehicleCatalog.Series(_ctx.Vin) == "177")
+            if (_ctx.Profile.Brand == "Mercedes-Benz" && VehicleCatalog.Series(_ctx.Vin) is ("177" or null))
                 name = VehicleCatalog.Name177(name) ?? VehicleCatalog.Name177(ident.FirstOrDefault(k => k.Key.Contains("F19E")).Value) ?? name;
             if (string.IsNullOrWhiteSpace(name))
                 name = EcuNameLibrary.FromMercedesPartNumber(ident.FirstOrDefault(k => k.Key.Contains("F111")).Value ?? "");
