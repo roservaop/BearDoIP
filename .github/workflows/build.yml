@@ -22,5 +22,5 @@ jobs:
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v2.0-Windows-x86
+          name: BearDoIP-v2.1-Windows-x86
           path: publish/**
