@@ -44,7 +44,7 @@ public partial class DtcView : UserControl, IFeatureView
         var n = _ctx.Dtcs.Count;
         var active = _ctx.Dtcs.Count(d => d.StateText.StartsWith("Activ"));
         TxtSummary.Text = n == 0 ? (connected ? $"0 coduri afișate · calculatoare citite: {_ctx.Ecus.Count(e => e.DtcCount.HasValue)}/{_ctx.Ecus.Count}" : "Neconectat")
-            : $"{n} coduri · {active} active · {_ctx.Dtcs.Select(d => d.EcuAddress).Distinct().Count()} calculatoare";
+            : $"{active} active acum · {n - active} alte înregistrări · {_ctx.Dtcs.Select(d => d.EcuAddress).Distinct().Count()} calculatoare";
         BtnRead.IsEnabled = BtnClearAll.IsEnabled = connected && !Busy && _ctx.Ecus.Count > 0;
         BtnClearSel.IsEnabled = connected && !Busy && CmbFilter.SelectedItem is EcuInfo;
         BtnStop.IsEnabled = Busy;

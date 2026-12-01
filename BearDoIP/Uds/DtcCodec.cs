@@ -36,8 +36,8 @@ public static class DtcCodec
         for (int i = 3; i + 3 < d.Length; i += 4)
         {
             int a = d[i], b = d[i + 1], c = d[i + 2];
-            int st = d[i + 3];
-            if (IsPad(a, b, c)) continue;
+            int st = d[i + 3] & d[2];
+            if (st == 0 || IsPad(a, b, c)) continue;
             outp.Add(new Dtc((a << 16) | (b << 8) | c, st));
         }
         return outp.GroupBy(x => x.Raw3).Select(g => g.First()).ToList();

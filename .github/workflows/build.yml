@@ -2,6 +2,8 @@ name: Build Bear DoIP
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 jobs:
   build:
@@ -13,10 +15,12 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Tests
+        run: dotnet run --project Tests/Tests.csproj -c Release
       - name: Publish
         run: dotnet publish BearDoIP/BearDoIP.csproj -c Release -r win-x86 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-win-x86
+          name: BearDoIP-v2.1-Windows-x86
           path: publish/**

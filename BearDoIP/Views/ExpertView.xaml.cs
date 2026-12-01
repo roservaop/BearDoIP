@@ -94,6 +94,18 @@ public partial class ExpertView : UserControl, IFeatureView
         finally { BtnSend.IsEnabled = _ctx.Session != null; }
     }
 
+    private void Capture_Click(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is not MainWindow owner) return;
+        if (_ctx.Session == null && !owner.BtnConnect.IsEnabled)
+        {
+            MessageBox.Show(owner, "Așteaptă finalizarea conexiunii.", "Înregistrare CAN");
+            return;
+        }
+        try { new CanCaptureWindow(_ctx.Session) { Owner = owner }.ShowDialog(); }
+        catch (Exception ex) { Append("Captură CAN: " + ex.Message); }
+    }
+
     private void Export_Click(object sender, RoutedEventArgs e)
     {
         var lines = _ctx.Session?.Traffic.Snapshot();

@@ -3,6 +3,19 @@ using System.Net.Sockets;
 using BearDoIP.Transport;
 using BearDoIP.Uds;
 
+var testDir = Path.Combine(AppContext.BaseDirectory, "Catalog");
+Directory.CreateDirectory(testDir);
+var testFile = Path.Combine(testDir, "SMRX.tsv");
+if (!File.Exists(testFile))
+{
+    File.WriteAllText(testFile, "Variant\tODX\tRevision\nDEMO_ECU\t2.2.0\t01.00.00\n");
+    try
+    {
+        if (BearDoIP.Core.VehicleCatalog.Definition("ODX_D_TEMP_INPUT_DEMO_ECU_2.2.0_01.00.00_RELEASED.pdx")?.Variant != "DEMO_ECU" ||
+            BearDoIP.Core.VehicleCatalog.Definition("DEMO_ECU_UNKNOWN") != null) throw new Exception("SMRX lookup failed");
+    }
+    finally { File.Delete(testFile); }
+}
 void Check(bool condition, string label)
 {
     if (!condition) throw new Exception(label);
@@ -11,6 +24,8 @@ void Check(bool condition, string label)
 Check(DtcCodec.ParseUds([0x59,2,0xFF]).Count == 0, "empty valid report");
 Check(!DtcCodec.IsUdsReport([0x59,2,0xFF,1,2,3]), "truncated report");
 Check(!DtcCodec.IsUdsReport([0x59,1,0xFF]), "wrong subfunction");
+Check(DtcCodec.ParseUds([0x59,2,0x20,1,2,3,1]).Count == 0, "unsupported status bits excluded");
+Check(DtcCodec.ParseUds([0x59,2,0x20,1,2,3,0x21]).Single().Status == 0x20, "history is not active");
 var code = DtcCodec.ParseUds([0x59,2,0xFF,4,1,0x13,2]).Single();
 Check(code.Full == "P0401-13" && DtcCodec.IsRelevant(code.Status), "code and status");
 Check(!UdsResponse.IsPresence([0x7F,0x3E,0x25]), "gateway subnet timeout");

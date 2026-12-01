@@ -10,7 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>BearDoIP</RootNamespace>
     <AssemblyName>BearDoIP</AssemblyName>
-    <Version>0.5.6</Version>
+    <Version>2.1.0</Version>
     <Product>Bear DoIP</Product>
     <Company>AKSOP</Company>
     <!-- Most J2534 driver DLLs (KTS 560 etc.) are 32-bit, so the process must be x86 to load
@@ -20,6 +20,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Catalog/Clasa-A-177.tsv" LogicalName="BearDoIP.PKW177"/>
-    <Content Include="Catalog/*.csv" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
+    <Content Include="Catalog/*.csv;Catalog/SMRX.tsv" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
   </ItemGroup>
 </Project>

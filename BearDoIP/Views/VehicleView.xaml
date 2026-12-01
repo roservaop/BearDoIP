@@ -17,7 +17,6 @@
                 <StackPanel>
                     <TextBlock Text="VEHICUL" Style="{StaticResource Caption}"/>
                     <TextBlock x:Name="TxtVin" Text="VIN necunoscut" FontSize="24" FontWeight="Bold" FontFamily="Consolas"/>
-                    <Button Content="Catalog semnale · Sprinter 906" HorizontalAlignment="Left" Click="Catalog_Click" Tag="Sprinter-906.csv" Style="{StaticResource Ghost}"/>
                     <TextBlock x:Name="TxtInfo" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" MinWidth="420">

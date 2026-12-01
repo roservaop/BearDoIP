@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         _ctx.DtcDb.Reload();
         _ctx.EcuNames.Reload();
 
+        CmbProfile.Items.Add("Automat · identificare după VIN");
         foreach (var p in VehicleProfile.All) CmbProfile.Items.Add(p);
         CmbProfile.SelectedIndex = 0;
         LoadJ2534Devices();
@@ -44,6 +45,18 @@ public partial class MainWindow : Window
     }
 
     // ------------------------------------------------------------------ navigation
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Help_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBox.Show(this,
+            "Conectare\nPentru Bosch KTS prin USB, alege J2534 și driverul scris pe tester. Pentru o conexiune DoIP prin Ethernet, alege DoIP și apasă Caută. Profilul stabilește adresele folosite la diagnoză.\n\n" +
+            "Vehicul și calculatoare\nDupă conectare, apasă Doar calculatoare pentru lista ECU sau Scanare completă pentru a citi și codurile de eroare.\n\n" +
+            "Valori reale\nÎncepe cu pauza recomandată de 500 ms. O pauză mai mare este potrivită pentru valori care se schimbă lent, de exemplu temperatura.\n\n" +
+            "Funcții speciale\nȚine cursorul peste o funcție din meniul lateral pentru descriere. Eticheta «curând» indică o funcție în dezvoltare.",
+            "Ajutor Bear DoIP", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private void BuildNav()
     {
         RadioButton? first = null;
@@ -167,11 +180,13 @@ public partial class MainWindow : Window
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
-        if (_ctx.Session != null) return;
+        if (_ctx.Session != null || !BtnConnect.IsEnabled) return;
+        bool automatic = CmbProfile.SelectedIndex == 0;
         var prof = CmbProfile.SelectedItem as VehicleProfile ?? VehicleProfile.MercedesCan11;
         IUdsTransport t;
         TransportKind kind;
         string? knownVin = null;
+        bool alreadyOpen = false;
         try
         {
             if (CmbTransport.SelectedIndex == 0)
@@ -190,16 +205,30 @@ public partial class MainWindow : Window
                     return;
                 }
                 var d = _devices[CmbDevice.SelectedIndex];
-                t = new J2534Transport(d.DllPath, d.Name, prof.Is29);
+                if (automatic)
+                {
+                    BtnConnect.IsEnabled = CmbTransport.IsEnabled = CmbProfile.IsEnabled = PanelJ2534.IsEnabled = false;
+                    SetStatus("Identificare VIN…", "Amber");
+                    var detected = await Task.Run(() => DetectCanProfile(d));
+                    if (detected == null)
+                    {
+                        SetConnectedUi(false);
+                        Log("Profil neconfirmat: VIN indisponibil pe adresele testate. Verifică adaptorul și contactul sau alege un profil manual.");
+                        return;
+                    }
+                    (t, prof, knownVin) = detected.Value;
+                    alreadyOpen = true;
+                }
+                else t = new J2534Transport(d.DllPath, d.Name, prof.Is29);
                 kind = TransportKind.J2534;
             }
         }
-        catch (Exception ex) { Log("Eroare inițializare adaptor: " + ex.Message); return; }
+        catch (Exception ex) { SetConnectedUi(false); Log("Eroare inițializare adaptor: " + ex.Message); return; }
 
         BtnConnect.IsEnabled = false;
         SetStatus("Conectare…", "Amber");
         Log($"Conectare: {t.Name} · {prof.Name}");
-        var ok = await Task.Run(() =>
+        var ok = alreadyOpen || await Task.Run(() =>
         {
             try { return t.Open(); }
             catch (Exception ex) { Log("Open: " + ex.Message); return false; }
@@ -219,7 +248,7 @@ public partial class MainWindow : Window
         _ctx.Ecus.Clear();
         _ctx.Dtcs.Clear();
         _ctx.Profile = prof;
-        _ctx.Vin = "";
+        _ctx.Vin = alreadyOpen ? knownVin! : "";
         _ctx.Session = session;
         SetConnectedUi(true);
         Log("Conectat.");
@@ -239,8 +268,50 @@ public partial class MainWindow : Window
         }
         if (_ctx.Session != session) return;
         if (_ctx.Vin.Length == 0 && knownVin?.Length == 17) _ctx.Vin = knownVin;
+        if (automatic && _ctx.Vin.Length == 17)
+        {
+            _ctx.Profile = ResolveProfile(_ctx.Vin, prof.Is29, kind);
+            Log("Profil automat: " + _ctx.Profile.Name);
+        }
         _vbatTimer.Start();
         Vbat_Tick(null, EventArgs.Empty);
+    }
+
+    private static VehicleProfile ResolveProfile(string vin, bool extended, TransportKind kind)
+    {
+        if (VehicleProfile.ByVin(vin) == null)
+            return extended ? VehicleProfile.GenericCan29 : VehicleProfile.GenericCan11;
+        if (extended) return VehicleProfile.MercedesCan29;
+        if (kind == TransportKind.DoIP) return VehicleProfile.MercedesCan11;
+        return VehicleCatalog.Series(vin) switch
+        {
+            "203" or "209" => VehicleProfile.Mercedes203209,
+            "211" or "219" => VehicleProfile.Mercedes211219,
+            _ => VehicleProfile.MercedesCan11
+        };
+    }
+
+    private (IUdsTransport Transport, VehicleProfile Profile, string Vin)? DetectCanProfile(J2534Registry.Device device)
+    {
+        foreach (var candidate in new[] { VehicleProfile.GenericCan11, VehicleProfile.GenericCan29 })
+        {
+            var transport = new J2534Transport(device.DllPath, device.Name, candidate.Is29);
+            bool retain = false;
+            try
+            {
+                if (!transport.Open()) { Log(transport.LastError); continue; }
+                var client = new BearDoIP.Uds.UdsClient(transport) { Is29Default = candidate.Is29 };
+                client.Select(candidate.ObdEcu);
+                string vin = client.ReadVin();
+                if (vin.Length != 17 || vin.Any(c => !char.IsAsciiLetterOrDigit(c) || c is 'I' or 'O' or 'Q')) continue;
+                var profile = ResolveProfile(vin, candidate.Is29, TransportKind.J2534);
+                retain = true;
+                return (transport, profile, vin);
+            }
+            catch (Exception ex) { Log(candidate.Name + ": " + ex.Message); }
+            finally { if (!retain) transport.Dispose(); }
+        }
+        return null;
     }
 
     private async void Disconnect_Click(object sender, RoutedEventArgs e)

@@ -29,10 +29,36 @@ internal static class VehicleCatalog
         return names;
     }
 
-    public static string? Name177(string? identifier)
+    internal sealed record SmrDefinition(string Variant, string Odx, string Revision);
+    private static readonly Lazy<Dictionary<string, SmrDefinition>> Smr = new(() =>
+    {
+        var index = new Dictionary<string, SmrDefinition>(StringComparer.OrdinalIgnoreCase);
+        var path = Path.Combine(AppContext.BaseDirectory, "Catalog", "SMRX.tsv");
+        if (!File.Exists(path)) return index;
+        using var reader = File.OpenText(path);
+        reader.ReadLine();
+        while (reader.ReadLine() is string line)
+        {
+            var fields = line.Split('\t');
+            if (fields.Length == 3 && fields[0].Length > 0) index.TryAdd(fields[0], new(fields[0], fields[1], fields[2]));
+        }
+        return index;
+    });
+
+    internal static SmrDefinition? Definition(string? id) =>
+        Normalize(id) is string key ? Smr.Value.GetValueOrDefault(key) : null;
+
+    public static string? Name177(string? id) =>
+        Normalize(id) is string key ? Names.Value.GetValueOrDefault(key) : null;
+
+    public static string? DiagnosticName(string? id) => Name177(id) ?? Definition(id)?.Variant;
+
+    private static string? Normalize(string? identifier)
     {
         if (string.IsNullOrWhiteSpace(identifier)) return null;
         var value = identifier.Trim();
+        const string prefix = "ODX_D_TEMP_INPUT_";
+        if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) value = value[prefix.Length..];
         foreach (var suffix in new[] { ".smr-d", ".pdx", ".odx-d" })
             if (value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 value = value[..^suffix.Length];
@@ -42,6 +68,6 @@ internal static class VehicleCatalog
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (revision.Success) value = revision.Groups["variant"].Value;
         if (value.EndsWith("_ODX", StringComparison.OrdinalIgnoreCase)) value = value[..^4];
-        return Names.Value.GetValueOrDefault(value);
+        return value;
     }
 }
