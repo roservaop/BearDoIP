@@ -3,6 +3,19 @@ using System.Net.Sockets;
 using BearDoIP.Transport;
 using BearDoIP.Uds;
 
+var testDir = Path.Combine(AppContext.BaseDirectory, "Catalog");
+Directory.CreateDirectory(testDir);
+var testFile = Path.Combine(testDir, "SMRX.tsv");
+if (!File.Exists(testFile))
+{
+    File.WriteAllText(testFile, "Variant\tODX\tRevision\nDEMO_ECU\t2.2.0\t01.00.00\n");
+    try
+    {
+        if (BearDoIP.Core.VehicleCatalog.Definition("ODX_D_TEMP_INPUT_DEMO_ECU_2.2.0_01.00.00_RELEASED.pdx")?.Variant != "DEMO_ECU" ||
+            BearDoIP.Core.VehicleCatalog.Definition("DEMO_ECU_UNKNOWN") != null) throw new Exception("SMRX lookup failed");
+    }
+    finally { File.Delete(testFile); }
+}
 void Check(bool condition, string label)
 {
     if (!condition) throw new Exception(label);
