@@ -20,6 +20,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Catalog/Clasa-A-177.tsv" LogicalName="BearDoIP.PKW177"/>
-    <Content Include="Catalog/*.csv" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
+    <Content Include="Catalog/*.csv;Catalog/SMRX.tsv" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
   </ItemGroup>
 </Project>
