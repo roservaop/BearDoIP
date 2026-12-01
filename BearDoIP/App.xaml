@@ -3,17 +3,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="Bg" Color="#0E1116"/>
-        <SolidColorBrush x:Key="Panel" Color="#171C24"/>
-        <SolidColorBrush x:Key="PanelHi" Color="#1E2630"/>
+        <SolidColorBrush x:Key="Bg" Color="#0B1C35"/>
+        <SolidColorBrush x:Key="Panel" Color="#152C49"/>
+        <SolidColorBrush x:Key="PanelHi" Color="#203B5D"/>
         <SolidColorBrush x:Key="PanelSel" Color="#23384A"/>
         <SolidColorBrush x:Key="TextHi" Color="#E8EDF2"/>
-        <SolidColorBrush x:Key="TextMid" Color="#9AA7B4"/>
+        <SolidColorBrush x:Key="TextMid" Color="#BDCCDF"/>
         <SolidColorBrush x:Key="Cyan" Color="#2FE3D0"/>
         <SolidColorBrush x:Key="Lime" Color="#8BE34A"/>
         <SolidColorBrush x:Key="Amber" Color="#F2B84B"/>
         <SolidColorBrush x:Key="Danger" Color="#FF5C6C"/>
-        <SolidColorBrush x:Key="Line" Color="#2A3340"/>
+        <SolidColorBrush x:Key="Line" Color="#496985"/>
 
         <!-- Rounded, flat button for the dark theme -->
         <Style TargetType="Button">
@@ -62,8 +62,8 @@
             <Setter Property="Background" Value="{StaticResource Panel}"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="16"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0.5,1"><GradientStop Color="#6386A8" Offset="0"/><GradientStop Color="#213E5C" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+            <Setter Property="BorderThickness" Value="2,2,3,3"/>
         </Style>
 
         <Style x:Key="Caption" TargetType="TextBlock">
