@@ -51,7 +51,19 @@ internal static class VehicleCatalog
     public static string? Name177(string? id) =>
         Normalize(id) is string key ? Names.Value.GetValueOrDefault(key) : null;
 
-    public static string? DiagnosticName(string? id) => Name177(id) ?? Definition(id)?.Variant;
+    public static string? DiagnosticName(string? id)
+    {
+        var key = Normalize(id);
+        if (key == null) return null;
+        var known = Name177(key) ?? Definition(key)?.Variant;
+        if (known != null) return known;
+        // Xentry variant identifiers documented for these two families.
+        var family = System.Text.RegularExpressions.Regex.Match(key,
+            @"^(IC177)_IC_E[0-9]+$|^(HVAC177)_R_[0-9]+$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!family.Success) return null;
+        return Name177(family.Groups[1].Success ? family.Groups[1].Value : family.Groups[2].Value);
+    }
 
     private static string? Normalize(string? identifier)
     {

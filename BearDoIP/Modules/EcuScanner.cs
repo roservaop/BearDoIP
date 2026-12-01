@@ -108,7 +108,7 @@ public static class EcuScanner
                 continue;
             }
             // 1) name saved by the user / OEM file  2) ISO F197  3) OBD 09 0A (ECM, TCM…)  4) profile table
-            var name = routes.GetValueOrDefault(a) ?? names.Lookup(prof.Brand, a) ?? "";
+            var name = names.Lookup(prof.Brand, a) ?? "";
             bool explicitName = !string.IsNullOrWhiteSpace(name);
             string systemName = "";
             if (!explicitName)
@@ -119,6 +119,7 @@ public static class EcuScanner
                     name = systemName = System.Text.Encoding.ASCII.GetString(data, 0, length).Trim();
             }
             if (string.IsNullOrWhiteSpace(name)) name = EcuNameLibrary.ReadObdName(uds) ?? "";
+            if (string.IsNullOrWhiteSpace(name)) name = routes.GetValueOrDefault(a) ?? "";
             if (string.IsNullOrWhiteSpace(name) && prof.EcuNames.TryGetValue(a, out var n)) name = n;
             if (string.IsNullOrWhiteSpace(name) && s.Kind == TransportKind.J2534 && !prof.Is29 &&
                 MercedesCanReference.Lookup(prof.Id, a) is string label)

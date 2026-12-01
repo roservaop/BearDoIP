@@ -7,7 +7,7 @@ AVAS223	Avertizare acustică pentru pietoni	UDS_CAN_D,UDS_CAN_EXT,UDS_CAN_INT,UD
 AWD_AMG		UDS_CAN_D			
 AWD_AMG_S		UDS_CAN_D			
 AWD_MFA2	Control tracțiune integrală	UDS_CAN_D			
-BCMFA2		UDS_CAN_D,UDS_CAN_E			
+BCMFA2	Modul de achiziție semnale și comandă (SAM)	UDS_CAN_D,UDS_CAN_E			
 BCU		UDS_CAN_D,UDS_CAN_EXT,UDS_CAN_INT,UDS_Ethernet_DoIP,UDS_Ethernet_DoIP_DOBT			
 BMS20PT30		UDS_CAN_D,UDS_Ethernet_DoIP			
 BMS40_PB01		UDS_CAN_D,UDS_CAN_INT,UDS_Ethernet_DoIP,UDS_Ethernet_DoIP_DOBT			
@@ -51,13 +51,13 @@ EZS167	Contact electronic	UDS_CAN_D	2.2.0	00.28.00	ac8143a82d421038e3df6fa627368
 FCW177	Asistență la prevenirea coliziunii frontale	UDS_CAN_D	2.2.0	00.13.10	bb6a432086099944bffc265525fd33853c934ab9dc87114fed4cbd0206de2fff
 FSCM_GEN5		UDS_CAN_D,UDS_CAN_EXT,UDS_Ethernet_DoIP,UDS_Ethernet_DoIP_DOBT,UDS_Ethernet_DoIP_PTI			
 GDO213		UDS_CAN_B,UDS_CAN_D,UDS_CAN_EXT,UDS_CAN_INT,UDS_Ethernet_DoIP,UDS_Ethernet_DoIP_DOBT			
-HERMES		UDS_CAN_D			
+HERMES	Modul de telecomunicații	UDS_CAN_D			
 HFA213		UDS_CAN_B,UDS_CAN_D			
 HLI_FL247	Modul far față stânga	UDS_CAN_D			
 HLI_FR247	Modul far față dreapta	UDS_CAN_D			
 HOSWD213		UDS_CAN_B,UDS_CAN_D			
-HU6		UDS_CAN_D,UDS_CAN_E,UDS_Ethernet_DoIP			
-HU7		UDS_CAN_D,UDS_CAN_EXT,UDS_CAN_INT,UDS_Ethernet_DoIP,UDS_Ethernet_DoIP_DOBT,UDS_Ethernet_DoIP_PTI			
+HU6	Unitate multimedia	UDS_CAN_D,UDS_CAN_E,UDS_Ethernet_DoIP			
+HU7	Unitate multimedia	UDS_CAN_D,UDS_CAN_EXT,UDS_CAN_INT,UDS_Ethernet_DoIP,UDS_Ethernet_DoIP_DOBT,UDS_Ethernet_DoIP_PTI			
 HUD177	Afișaj pe parbriz	UDS_CAN_D			
 HVAC177	Climatizare	UDS_CAN_B,UDS_CAN_D			
 HVAC_F177		UDS_CAN_B,UDS_CAN_D,UDS_Ethernet_DoIP			

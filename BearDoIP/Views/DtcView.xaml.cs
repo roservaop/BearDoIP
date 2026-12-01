@@ -41,10 +41,11 @@ public partial class DtcView : UserControl, IFeatureView
     private void Refresh()
     {
         var connected = _ctx.Session != null;
-        var n = _ctx.Dtcs.Count;
-        var active = _ctx.Dtcs.Count(d => d.StateText.StartsWith("Activ"));
+        var rows = _ctx.Dtcs.Where(d => CmbFilter.SelectedItem is not EcuInfo ecu || d.EcuAddress == ecu.Address).ToList();
+        var n = rows.Count;
+        var active = rows.Count(d => !d.ViaObd && (d.Status & 1) != 0);
         TxtSummary.Text = n == 0 ? (connected ? $"0 coduri afișate · calculatoare citite: {_ctx.Ecus.Count(e => e.DtcCount.HasValue)}/{_ctx.Ecus.Count}" : "Neconectat")
-            : $"{active} active acum · {n - active} alte înregistrări · {_ctx.Dtcs.Select(d => d.EcuAddress).Distinct().Count()} calculatoare";
+            : $"{active} active acum · {n - active} alte înregistrări · {rows.Select(d => d.EcuAddress).Distinct().Count()} calculatoare";
         BtnRead.IsEnabled = BtnClearAll.IsEnabled = connected && !Busy && _ctx.Ecus.Count > 0;
         BtnClearSel.IsEnabled = connected && !Busy && CmbFilter.SelectedItem is EcuInfo;
         BtnStop.IsEnabled = Busy;

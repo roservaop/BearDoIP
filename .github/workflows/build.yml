@@ -1,7 +1,7 @@
 name: Build Bear DoIP
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, v2-2-diagnostic ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -22,5 +22,5 @@ jobs:
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v2.1-Windows-x86
+          name: BearDoIP-v2.2-Windows-x86
           path: publish/**

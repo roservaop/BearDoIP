@@ -5,20 +5,28 @@ using BearDoIP.Uds;
 
 namespace BearDoIP.Modules;
 
-public sealed record DtcReadResult(List<Dtc> Codes, string? Error, bool ViaObd, int Total = 0, string Raw = "");
+public sealed record DtcReadResult(List<Dtc> Codes, string? Error, bool ViaObd, int Total = 0, string Raw = "", int Format = -1);
 
 /// <summary>Read / clear DTCs, freeze frame and extended data. UDS first, OBD fallback.</summary>
 public static class DtcService
 {
     public static DtcReadResult Read(UdsClient uds, bool includeInactive)
     {
-        var r = uds.ReadDtcByStatus(0xFF);
+        byte mask = includeInactive ? (byte)0xAF : (byte)0x0F;
+        var r = uds.ReadDtcByStatus(mask);
         if (r.Positive)
         {
             if (!DtcCodec.IsUdsReport(r.Raw)) return new(new(), "Răspuns DTC invalid: " + r.ToHex(), false);
             var all = DtcCodec.ParseUds(r.Raw);
-            var list = includeInactive ? all : all.Where(d => DtcCodec.IsRelevant(d.Status)).ToList();
-            return new DtcReadResult(list, null, false, all.Count, HexUtil.Of(r.Raw.Take(40).ToArray()));
+            if ((r.Raw[2] & mask) == 0) return new(new(), "ECU nu suportă stările solicitate.", false);
+            var list = all.Where(d => DtcCodec.MatchesView(d.Status, includeInactive)).ToList();
+            int format = -1;
+            if (list.Count > 0)
+            {
+                var count = uds.Send(new byte[] { 0x19, 0x01, mask });
+                if (count.Raw is [0x59, 0x01, _, var declared, _, _]) format = declared;
+            }
+            return new DtcReadResult(list, null, false, all.Count, HexUtil.Of(r.Raw), format);
         }
         if (r.NoResponse || r.Nrc == 0x11)
         {
@@ -35,16 +43,16 @@ public static class DtcService
         return new DtcReadResult(new List<Dtc>(), r.Describe(), false);
     }
 
-    public static DtcEntry ToEntry(DiagContext ctx, EcuInfo ecu, Dtc d, bool viaObd) => new()
+    public static DtcEntry ToEntry(DiagContext ctx, EcuInfo ecu, Dtc d, bool viaObd, int format = -1) => new()
     {
         EcuAddress = ecu.Address,
         EcuText = ecu.Display,
         Raw3 = d.Raw3,
         Status = d.Status,
-        Code = d.Code,
-        Ftb = viaObd ? "" : d.Ftb.ToString("X2"),
-        FtbText = viaObd ? "" : DtcCodec.FtbText(d.Ftb),
-        Description = ctx.DtcDb.Describe(d.Code, viaObd ? -1 : d.Ftb, ctx.Profile.Brand),
+        Code = viaObd || format == 0 ? d.Code : $"0x{d.Raw3:X6}",
+        Ftb = viaObd || format != 0 ? "" : d.Ftb.ToString("X2"),
+        FtbText = viaObd || format != 0 ? "" : DtcCodec.FtbText(d.Ftb),
+        Description = !viaObd && format != 0 ? (format < 0 ? "Format DTC nedeclarat" : $"Format ECU 0x{format:X2} · descriere indisponibilă") : ctx.DtcDb.Describe(d.Code, viaObd ? -1 : d.Ftb, ctx.Profile.Brand),
         StateText = viaObd ? (d.Status == 0x04 ? "În așteptare" : "Memorat") : DtcCodec.StateText(d.Status),
         ViaObd = viaObd,
     };
@@ -84,10 +92,10 @@ public static class DtcService
             e.State = res.ViaObd ? "OBD" : "OK";
             var ignored = res.Total - res.Codes.Count;
             ctx.Log($"  {e.Display}: {res.Codes.Count} coduri" +
-                    (ignored > 0 ? $" ({ignored} ignorate: suportate dar fără defect)" : "") +
+                    (ignored > 0 ? $" ({ignored} în afara selecției)" : "") +
                     (res.ViaObd ? " · prin OBD" : "") +
-                    (res.Total > 0 ? $" · răspuns: {res.Raw}{(res.Raw.Length >= 119 ? " …" : "")}" : ""));
-            foreach (var d in res.Codes) ctx.Dtcs.Add(ToEntry(ctx, e, d, res.ViaObd));
+                    (res.Total > 0 ? $" · răspuns: {res.Raw}" : ""));
+            foreach (var d in res.Codes) ctx.Dtcs.Add(ToEntry(ctx, e, d, res.ViaObd, res.Format));
         }
         var summary = $"{ctx.Dtcs.Count} coduri afișate · citire reușită pe {ecus.Count(e => e.DtcCount.HasValue)}/{ecus.Count} calculatoare";
         progress?.Report(new ScanProgress(100, summary));

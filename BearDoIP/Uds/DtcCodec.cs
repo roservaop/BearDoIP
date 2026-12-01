@@ -45,16 +45,13 @@ public static class DtcCodec
 
     /// <summary>Parse OBD mode 03/07 answer ("43 [n] AA BB …") → DTCs with a synthetic status.</summary>
     public static bool IsObdReport(byte[] d) => d.Length >= 2 && d[0] is 0x43 or 0x47 &&
-        (d.Length % 2 == 1 || d[1] == (d.Length - 2) / 2);
+        (d.Length - 2) % 2 == 0 && d[1] == (d.Length - 2) / 2;
 
     public static List<Dtc> ParseObd(byte[] d, int status)
     {
         var outp = new List<Dtc>();
-        if (d.Length < 2) return outp;
-        int start = 1;
-        // CAN (ISO 15765-4) answers carry a count byte first.
-        if ((d.Length - 2) % 2 == 0 && d[1] == (d.Length - 2) / 2) start = 2;
-        for (int i = start; i + 1 < d.Length; i += 2)
+        if (!IsObdReport(d)) return outp;
+        for (int i = 2; i + 1 < d.Length; i += 2)
         {
             int a = d[i], b = d[i + 1];
             if (a == 0 && b == 0) continue;
@@ -64,6 +61,8 @@ public static class DtcCodec
     }
 
     /// <summary>Real fault (active, pending, confirmed or failed since clear) vs. "supported but never failed".</summary>
+    public static bool MatchesView(int status, bool history) => (status & (history ? 0xAF : 0x0F)) != 0;
+
     public static bool IsRelevant(int status) => (status & 0xAF) != 0;
 
     public static string StateText(int s)

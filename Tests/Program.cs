@@ -26,6 +26,12 @@ Check(!DtcCodec.IsUdsReport([0x59,2,0xFF,1,2,3]), "truncated report");
 Check(!DtcCodec.IsUdsReport([0x59,1,0xFF]), "wrong subfunction");
 Check(DtcCodec.ParseUds([0x59,2,0x20,1,2,3,1]).Count == 0, "unsupported status bits excluded");
 Check(DtcCodec.ParseUds([0x59,2,0x20,1,2,3,0x21]).Single().Status == 0x20, "history is not active");
+Check(!DtcCodec.MatchesView(0x20, false) && DtcCodec.MatchesView(0x20, true), "history requires explicit selection");
+Check(!DtcCodec.MatchesView(0x50, true) && DtcCodec.MatchesView(0x28, false), "incomplete alone excluded; confirmed retained");
+Check(BearDoIP.Core.VehicleCatalog.DiagnosticName("IC177_IC_E033") == "Tablou de bord (IC177)" &&
+      BearDoIP.Core.VehicleCatalog.DiagnosticName("IC177_UNKNOWN") == null, "exact ECU variant family");
+Check(!DtcCodec.IsObdReport([0x43, 2, 1, 0x12, 0x34]), "truncated CAN OBD count rejected");
+Check(DtcCodec.ParseObd([0x43, 1, 1, 0x23], 8).Single().Code == "P0123", "CAN OBD count not part of code");
 var code = DtcCodec.ParseUds([0x59,2,0xFF,4,1,0x13,2]).Single();
 Check(code.Full == "P0401-13" && DtcCodec.IsRelevant(code.Status), "code and status");
 Check(!UdsResponse.IsPresence([0x7F,0x3E,0x25]), "gateway subnet timeout");
