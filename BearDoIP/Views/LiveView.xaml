@@ -21,10 +21,10 @@
                     <TextBox x:Name="TxtFilter" Width="170" TextChanged="Filter_Changed"/>
                 </StackPanel>
                 <StackPanel Margin="0,0,16,0">
-                    <TextBlock Text="RITM" Style="{StaticResource Caption}"/>
-                    <ComboBox x:Name="CmbRate" Width="120" SelectedIndex="1">
+                    <TextBlock Text="PAUZĂ ÎNTRE CITIRI" Style="{StaticResource Caption}"/>
+                    <ComboBox x:Name="CmbRate" Width="170" SelectedIndex="1">
                         <ComboBoxItem Content="Rapid (200 ms)" Tag="200"/>
-                        <ComboBoxItem Content="Normal (500 ms)" Tag="500"/>
+                        <ComboBoxItem Content="500 ms · recomandat" Tag="500"/>
                         <ComboBoxItem Content="Lent (1 s)" Tag="1000"/>
                     </ComboBox>
                 </StackPanel>
