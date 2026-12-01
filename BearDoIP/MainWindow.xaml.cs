@@ -44,6 +44,18 @@ public partial class MainWindow : Window
     }
 
     // ------------------------------------------------------------------ navigation
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Help_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBox.Show(this,
+            "Conectare\nPentru Bosch KTS prin USB, alege J2534 și driverul scris pe tester. Pentru o conexiune DoIP prin Ethernet, alege DoIP și apasă Caută. Profilul stabilește adresele folosite la diagnoză.\n\n" +
+            "Vehicul și calculatoare\nDupă conectare, apasă Doar calculatoare pentru lista ECU sau Scanare completă pentru a citi și codurile de eroare.\n\n" +
+            "Valori reale\nÎncepe cu pauza recomandată de 500 ms. O pauză mai mare este potrivită pentru valori care se schimbă lent, de exemplu temperatura.\n\n" +
+            "Funcții speciale\nȚine cursorul peste o funcție din meniul lateral pentru descriere. Eticheta «curând» indică o funcție în dezvoltare.",
+            "Ajutor Bear DoIP", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private void BuildNav()
     {
         RadioButton? first = null;
