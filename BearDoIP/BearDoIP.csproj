@@ -10,7 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>BearDoIP</RootNamespace>
     <AssemblyName>BearDoIP</AssemblyName>
-    <Version>0.5.6</Version>
+    <Version>2.0.0</Version>
     <Product>Bear DoIP</Product>
     <Company>AKSOP</Company>
     <!-- Most J2534 driver DLLs (KTS 560 etc.) are 32-bit, so the process must be x86 to load
