@@ -30,7 +30,7 @@ public static class DataFiles
 
     public static void EnsureDefaults()
     {
-        foreach (var d in new[] { Root, Procedures, LiveDefs, DtcDefs, Reports, Recordings, EcuNames })
+        foreach (var d in new[] { Root, Procedures, LiveDefs, DtcDefs, Reports, Recordings, EcuNames, Path.Combine(Root, "topologie") })
             Directory.CreateDirectory(d);
 
         WriteIfMissing(Path.Combine(Procedures, "_SABLON_procedura.json"), Templates.Procedure);

@@ -11,6 +11,8 @@ public sealed class EcuInfo : ObservableObject
     private int? _dtcCount;
     private string _state = "";
 
+    public string SystemName { get; init; } = "";
+    public bool HasExplicitName { get; init; }
     public int Address { get; init; }
 
     public string AddressText => Address > 0xFFFF ? $"0x{Address >> 16:X3}/0x{Address & 0xFFFF:X3}"
@@ -29,6 +31,9 @@ public sealed class EcuInfo : ObservableObject
     public string DtcText => _dtcCount switch { null => "—", 0 => "fără coduri", 1 => "1 cod", var n => $"{n} coduri" };
 
     public string State { get => _state; set => Set(ref _state, value); }
+
+    /// <summary>Part number read at scan time (Mercedes F111, otherwise F187).</summary>
+    public string PartNumber { get; set; } = "";
 
     public List<KeyValuePair<string, string>> Ident { get; set; } = new();
 

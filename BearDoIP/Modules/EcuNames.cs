@@ -84,7 +84,7 @@ public sealed class EcuNameLibrary
     public static string? ReadObdName(UdsClient uds)
     {
         var r = uds.Send(new byte[] { 0x09, 0x0A }, 800);
-        if (!r.Positive || r.Raw.Length < 5) return null;
+        if (!r.Positive || r.Raw.Length < 5 || r.Raw[1] != 0x0A) return null;
         var start = r.Raw[2] == 0x01 ? 3 : 2; // skip "number of data items"
         var txt = new string(r.Raw.Skip(start).Select(b => b == 0 ? ' ' : (b >= 0x20 && b <= 0x7E ? (char)b : ' ')).ToArray());
         txt = string.Join(" ", txt.Split(' ', StringSplitOptions.RemoveEmptyEntries));
@@ -92,6 +92,36 @@ public sealed class EcuNameLibrary
         var acronym = txt.Split(' ', '-')[0].ToUpperInvariant();
         return Roles.TryGetValue(acronym, out var ro) ? $"{ro} ({txt})" : txt;
     }
+
+    /// <summary>
+    /// Mercedes part number (DID F111, e.g. "6549011400" = A 654 901 14 00): the first three digits are the
+    /// series it belongs to. Engine (OM6xx diesel → CDI, M2xx petrol → ME) and gearbox series identify
+    /// the engine/transmission ECUs without OEM data. Anything else stays unknown (returns null).
+    /// </summary>
+    public static string? FromMercedesPartNumber(string partNumber)
+    {
+        var digits = new string(partNumber.Where(char.IsDigit).ToArray());
+        if (digits.Length < 10) return null;
+        var series = digits[..3];
+        var pn = $"A {digits[..3]} {digits[3..6]} {digits[6..8]} {digits[8..10]}";
+        if (Gearboxes.TryGetValue(series, out var g)) return $"VGS – cutie de viteze {g} ({pn})";
+        if (DieselEngines.Contains(series)) return $"CDI – motor OM{series} ({pn})";
+        if (PetrolEngines.Contains(series)) return $"ME – motor M{series} ({pn})";
+        return null;
+    }
+
+    private static readonly HashSet<string> DieselEngines = new()
+        { "607", "622", "626", "640", "642", "646", "651", "654", "656", "668" };
+
+    private static readonly HashSet<string> PetrolEngines = new()
+        { "133", "139", "157", "176", "177", "178", "256", "260", "264", "266", "270", "271", "272", "273", "274", "276", "278", "279", "282" };
+
+    private static readonly Dictionary<string, string> Gearboxes = new()
+    {
+        ["722"] = "7G-TRONIC",
+        ["724"] = "7G-DCT",
+        ["725"] = "9G-TRONIC",
+    };
 
     private static readonly Dictionary<string, string> Roles = new()
     {

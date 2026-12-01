@@ -34,8 +34,8 @@
                     <StackPanel Margin="0,0,10,0">
                         <TextBlock Text="ADAPTOR" Style="{StaticResource Caption}"/>
                         <ComboBox x:Name="CmbTransport" Width="160" SelectionChanged="Transport_Changed">
-                            <ComboBoxItem Content="DoIP (Ethernet)" IsSelected="True"/>
-                            <ComboBoxItem Content="J2534 Pass-Thru"/>
+                            <ComboBoxItem Content="DoIP (Ethernet/IP direct)" IsSelected="True"/>
+                            <ComboBoxItem Content="J2534 Pass-Thru (CAN)"/>
                         </ComboBox>
                     </StackPanel>
 

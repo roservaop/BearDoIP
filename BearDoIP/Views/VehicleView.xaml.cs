@@ -25,7 +25,8 @@ public partial class VehicleView : UserControl, IFeatureView
 
     private void Refresh()
     {
-        TxtVin.Text = _ctx.Vin.Length == 0 ? "VIN necunoscut" : _ctx.Vin;
+        TxtVin.Text = VehicleCatalog.Series(_ctx.Vin) is string series
+            ? $"Mercedes-Benz {series} · {_ctx.Vin}" : _ctx.Vin.Length == 0 ? "VIN necunoscut" : _ctx.Vin;
         var s = _ctx.Session;
         TxtInfo.Text = s == null
             ? "Neconectat — alege adaptorul și profilul în bara de sus, apoi Conectează."
@@ -34,6 +35,14 @@ public partial class VehicleView : UserControl, IFeatureView
         BtnStop.IsEnabled = Busy;
         BtnIdent.IsEnabled = s != null && !Busy && GridEcu.SelectedItem is EcuInfo;
         BtnRename.IsEnabled = GridEcu.SelectedItem is EcuInfo;
+    }
+
+    private void Catalog_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string fileName }) return;
+        var path = Path.Combine(AppContext.BaseDirectory, "Catalog", fileName);
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (Exception ex) { MessageBox.Show($"Deschide manual catalogul din {path}.\n{ex.Message}"); }
     }
 
     private void Full_Click(object sender, RoutedEventArgs e) => _ = RunScan(true);
@@ -55,15 +64,43 @@ public partial class VehicleView : UserControl, IFeatureView
         try
         {
             var prof = _ctx.Profile;
-            var found = await s.RunAsync(u => EcuScanner.Scan(u, s, prof, _ctx.EcuNames, progress, ct), ct);
-            foreach (var ecu in found) _ctx.Ecus.Add(ecu);
+            var found = await s.RunAsync(u => EcuScanner.Scan(u, s, prof, _ctx.EcuNames, progress, ct, _ctx.Log), ct);
+            if (_ctx.Session != s) return;
             _ctx.Log($"Scanare: {found.Count} calculatoare găsite.");
 
             if (_ctx.Vin.Length != 17 && found.Count > 0)
             {
-                var vin = await s.RunAsync(u => EcuScanner.FindVin(u, found), ct);
+                var vin = await s.RunAsync(u => EcuScanner.FindVin(u, found, _ctx.Log), ct);
+                if (_ctx.Session != s) return;
                 if (vin.Length == 17) _ctx.Vin = vin;
             }
+            var series = VehicleCatalog.Series(_ctx.Vin);
+            if (series != null)
+                await s.RunAsync(u =>
+                {
+                    foreach (var ecu in found)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (ecu.State != "răspunde" || ecu.HasExplicitName) continue;
+                        if (series == "177")
+                        {
+                            var label = VehicleCatalog.Name177(ecu.SystemName);
+                            if (label == null && u.TrySelect(ecu.Address, _ctx.Log))
+                                label = VehicleCatalog.Name177(EcuScanner.ReadText(u, 0xF19E));
+                            if (label != null) ecu.Name = label;
+                        }
+                        else if (s.Kind == TransportKind.J2534 && !s.Is29 && string.IsNullOrEmpty(ecu.SystemName)
+                            && (ecu.Name.StartsWith("Calculator ") || ecu.Name.EndsWith("(candidat din export CAN)")))
+                        {
+                            var profile = series is "203" or "209" ? VehicleProfile.Mercedes203209 : VehicleProfile.Mercedes211219;
+                            ecu.Name = MercedesCanReference.Lookup(profile.Id, ecu.Address) is string label
+                                ? $"{label} (candidat din export CAN)" : "Calculator " + ecu.AddressText;
+                        }
+                    }
+                    return true;
+                }, ct);
+            if (_ctx.Session != s) return;
+            foreach (var ecu in found) _ctx.Ecus.Add(ecu);
             if (withDtc) await DtcService.ReadAllAsync(_ctx, false, progress, ct);
         }
         catch (OperationCanceledException) { _ctx.Log("Scanare oprită de utilizator."); TxtProgress.Text = "Oprit."; }
@@ -111,7 +148,11 @@ public partial class VehicleView : UserControl, IFeatureView
             ecu.Ident = ident;
             ListIdent.ItemsSource = ident;
             var name = ident.FirstOrDefault(k => k.Key.Contains("F197")).Value;
-            if (!string.IsNullOrWhiteSpace(name) && _ctx.EcuNames.Lookup(_ctx.Profile.Brand, ecu.Address) == null)
+            if (VehicleCatalog.Series(_ctx.Vin) == "177")
+                name = VehicleCatalog.Name177(name) ?? VehicleCatalog.Name177(ident.FirstOrDefault(k => k.Key.Contains("F19E")).Value) ?? name;
+            if (string.IsNullOrWhiteSpace(name))
+                name = EcuNameLibrary.FromMercedesPartNumber(ident.FirstOrDefault(k => k.Key.Contains("F111")).Value ?? "");
+            if (!string.IsNullOrWhiteSpace(name) && !ecu.HasExplicitName && _ctx.EcuNames.Lookup(_ctx.Profile.Brand, ecu.Address) == null)
                 ecu.Name = name;
             TxtEcuTitle.Text = ecu.Display;
         }

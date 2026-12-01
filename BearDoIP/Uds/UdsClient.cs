@@ -2,21 +2,28 @@ using BearDoIP.Transport;
 
 namespace BearDoIP.Uds;
 
-public readonly record struct UdsResponse(byte[] Raw, bool Positive, int Nrc = -1)
+public readonly record struct UdsResponse(byte[] Raw, bool Positive, int Nrc = -1, string? Error = null)
 {
-    public bool NoResponse => Raw.Length == 0;
+    public bool NoResponse => Raw.Length == 0 && Error == null;
     public int Sid => Raw.Length > 0 ? Raw[0] : -1;
     public string ToHex() => HexUtil.Of(Raw);
 
-    public string Describe() => NoResponse ? "fără răspuns"
+    public string Describe() => Error != null ? Error : NoResponse ? "fără răspuns"
         : Positive ? "OK"
         : Nrc >= 0 ? $"NRC 0x{Nrc:X2} – {NrcText.Name(Nrc)}"
         : "răspuns neașteptat: " + ToHex();
 
+    public static bool Matches(byte sid, byte[] data) =>
+        data.Length > 0 && (data[0] == (byte)(sid + 0x40) ||
+        (data.Length == 3 && data[0] == 0x7F && data[1] == sid));
+
+    public static bool IsPresence(byte[] data) =>
+        data is [0x7E, 0x00] || (data is [0x7F, 0x3E, var nrc] && nrc != 0x78 && nrc != 0x25);
+
     public static UdsResponse From(byte sid, byte[] d)
     {
         if (d.Length == 0) return new UdsResponse(d, false);
-        if (d[0] == 0x7F) return new UdsResponse(d, false, d.Length >= 3 ? d[2] : -1);
+        if (d[0] == 0x7F) return new UdsResponse(d, false, d.Length == 3 && d[1] == sid ? d[2] : -1);
         return new UdsResponse(d, d[0] == (byte)(sid + 0x40));
     }
 }
@@ -28,6 +35,7 @@ public sealed class UdsClient
     private readonly IUdsTransport _t;
     public UdsClient(IUdsTransport transport) => _t = transport;
 
+    private bool _target29;
     public bool Is29Default { get; set; } = true;
     public int Target { get; private set; } = -1;
     public int DefaultTimeoutMs { get; set; } = 3000;
@@ -39,12 +47,26 @@ public sealed class UdsClient
 
     public void Select(int ecuAddress, bool is29)
     {
-        if (ecuAddress == Target) return;
-        Target = ecuAddress;
+        if (ecuAddress == Target && _target29 == is29) return;
+        Target = -1;
         _t.SetTarget(ecuAddress, is29);
+        Target = ecuAddress;
+        _target29 = is29;
     }
 
     /// <summary>Forget the cached target (after the transport re-opened its channel).</summary>
+    public bool TrySelect(int address, Action<string> log)
+    {
+        try { Select(address); return true; }
+        catch (IOException ex)
+        {
+            ResetTarget();
+            string target = address > 0xFFFF ? $"0x{address >> 16:X3}/0x{address & 0xFFFF:X3}" : $"0x{address:X}";
+            log($"Selectare ECU {target}: {ex.Message}");
+            return false;
+        }
+    }
+
     public void ResetTarget() => Target = -1;
 
     public UdsResponse Send(byte[] req, int timeoutMs = 0)
@@ -53,7 +75,7 @@ public sealed class UdsClient
         Traffic?.Invoke(true, Target, req);
         byte[] d;
         try { d = _t.Request(req, timeoutMs > 0 ? timeoutMs : DefaultTimeoutMs); }
-        catch { d = Array.Empty<byte>(); }
+        catch (IOException ex) { Traffic?.Invoke(false, Target, Array.Empty<byte>()); return new(Array.Empty<byte>(), false, Error: ex.Message); }
         Traffic?.Invoke(false, Target, d);
         return UdsResponse.From(req[0], d);
     }

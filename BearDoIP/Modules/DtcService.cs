@@ -15,6 +15,7 @@ public static class DtcService
         var r = uds.ReadDtcByStatus(0xFF);
         if (r.Positive)
         {
+            if (!DtcCodec.IsUdsReport(r.Raw)) return new(new(), "Răspuns DTC invalid: " + r.ToHex(), false);
             var all = DtcCodec.ParseUds(r.Raw);
             var list = includeInactive ? all : all.Where(d => DtcCodec.IsRelevant(d.Status)).ToList();
             return new DtcReadResult(list, null, false, all.Count, HexUtil.Of(r.Raw.Take(40).ToArray()));
@@ -22,11 +23,11 @@ public static class DtcService
         if (r.NoResponse || r.Nrc == 0x11)
         {
             var o3 = uds.Send(new byte[] { 0x03 }, 1500);
-            if (o3.Positive)
+            if (o3.Positive && DtcCodec.IsObdReport(o3.Raw))
             {
                 var l = DtcCodec.ParseObd(o3.Raw, 0x08);
                 var o7 = uds.Send(new byte[] { 0x07 }, 1500);
-                if (o7.Positive)
+                if (o7.Positive && DtcCodec.IsObdReport(o7.Raw))
                     l.AddRange(DtcCodec.ParseObd(o7.Raw, 0x04).Where(x => l.All(y => y.Raw3 != x.Raw3)));
                 return new DtcReadResult(l, null, true, l.Count, HexUtil.Of(o3.Raw));
             }
@@ -54,19 +55,29 @@ public static class DtcService
     {
         var s = ctx.Session;
         if (s == null) return;
-        if (ctx.Ecus.Count == 0) ctx.Ecus.Add(ctx.DefaultEcu());
+        if (ctx.Ecus.Count == 0)
+        {
+            const string message = "Niciun ECU identificat. Rulează scanarea calculatoarelor din Vehicul.";
+            ctx.Log(message);
+            progress?.Report(new ScanProgress(100, message));
+            return;
+        }
         var ecus = ctx.Ecus.ToList();
         ctx.Dtcs.Clear();
+        foreach (var ecu in ecus) { ecu.DtcCount = null; ecu.State = "necitit"; }
         int i = 0;
         foreach (var e in ecus)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report(new ScanProgress(i++ * 100 / ecus.Count, $"Citesc coduri: {e.Display}…"));
-            var res = await s.RunAsync(u => { u.Select(e.Address); return Read(u, includeInactive); }, ct);
+            DtcReadResult res;
+            try { res = await s.RunAsync(u => { u.Select(e.Address); return Read(u, includeInactive); }, ct); }
+            catch (IOException ex) { res = new(new(), ex.Message, false); }
             if (res.Error != null)
             {
                 e.DtcCount = null;
                 e.State = "coduri: " + res.Error;
+                ctx.Log(e.Display + " · " + res.Error);
                 continue;
             }
             e.DtcCount = res.Codes.Count;
@@ -78,8 +89,9 @@ public static class DtcService
                     (res.Total > 0 ? $" · răspuns: {res.Raw}{(res.Raw.Length >= 119 ? " …" : "")}" : ""));
             foreach (var d in res.Codes) ctx.Dtcs.Add(ToEntry(ctx, e, d, res.ViaObd));
         }
-        progress?.Report(new ScanProgress(100, $"{ctx.Dtcs.Count} coduri în {ecus.Count} calculatoare"));
-        ctx.Log($"Coduri: {ctx.Dtcs.Count} în {ecus.Count} calculatoare.");
+        var summary = $"{ctx.Dtcs.Count} coduri afișate · citire reușită pe {ecus.Count(e => e.DtcCount.HasValue)}/{ecus.Count} calculatoare";
+        progress?.Report(new ScanProgress(100, summary));
+        ctx.Log(summary);
     }
 
     /// <summary>UDS 14 FFFFFF, or OBD 04 if the ECU does not speak UDS.</summary>

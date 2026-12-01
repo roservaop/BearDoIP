@@ -43,9 +43,9 @@ public partial class DtcView : UserControl, IFeatureView
         var connected = _ctx.Session != null;
         var n = _ctx.Dtcs.Count;
         var active = _ctx.Dtcs.Count(d => d.StateText.StartsWith("Activ"));
-        TxtSummary.Text = n == 0 ? (connected ? "Niciun cod citit" : "Neconectat")
+        TxtSummary.Text = n == 0 ? (connected ? $"0 coduri afișate · calculatoare citite: {_ctx.Ecus.Count(e => e.DtcCount.HasValue)}/{_ctx.Ecus.Count}" : "Neconectat")
             : $"{n} coduri · {active} active · {_ctx.Dtcs.Select(d => d.EcuAddress).Distinct().Count()} calculatoare";
-        BtnRead.IsEnabled = BtnClearAll.IsEnabled = connected && !Busy;
+        BtnRead.IsEnabled = BtnClearAll.IsEnabled = connected && !Busy && _ctx.Ecus.Count > 0;
         BtnClearSel.IsEnabled = connected && !Busy && CmbFilter.SelectedItem is EcuInfo;
         BtnStop.IsEnabled = Busy;
         var has = connected && !Busy && GridDtc.SelectedItem is DtcEntry;
@@ -86,7 +86,7 @@ public partial class DtcView : UserControl, IFeatureView
         await ClearAsync(new List<EcuInfo> { ecu });
     }
 
-    private async void ClearAll_Click(object sender, RoutedEventArgs e) => await ClearAsync(_ctx.EcusOrDefault());
+    private async void ClearAll_Click(object sender, RoutedEventArgs e) => await ClearAsync(_ctx.Ecus.ToList());
 
     private async Task ClearAsync(List<EcuInfo> ecus)
     {
@@ -113,7 +113,7 @@ public partial class DtcView : UserControl, IFeatureView
             TxtProgress.Text = $"Ștergere reușită pe {ok}/{ecus.Count} calculatoare. Recitesc…";
             await Task.Delay(800, ct);
             await DtcService.ReadAllAsync(_ctx, ChkInactive.IsChecked == true, null, ct);
-            TxtProgress.Text = $"Ștergere reușită pe {ok}/{ecus.Count}. Coduri rămase: {_ctx.Dtcs.Count}.";
+            TxtProgress.Text = $"Ștergere reușită pe {ok}/{ecus.Count}. Recitire: {_ctx.Ecus.Count(e => e.DtcCount.HasValue)}/{_ctx.Ecus.Count} ECU, {_ctx.Dtcs.Count} coduri afișate.";
         }
         catch (OperationCanceledException) { TxtProgress.Text = "Oprit."; }
         catch (Exception ex) { _ctx.Log("Ștergere: " + ex.Message); }

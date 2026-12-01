@@ -1,0 +1,4 @@
+BearDoIP 0.5.6
+Extrage arhiva completa si porneste BearDoIP.exe din pachetul Windows.
+Conecteaza adaptorul si alege Doar calculatoare sau Scanare completa. Identificarea utilizeaza VIN si raspunsurile ECU.
+Baza PKW_177 este inclusa in aplicatie.

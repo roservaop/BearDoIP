@@ -156,6 +156,7 @@ public partial class MainWindow : Window
             Log("Niciun răspuns DoIP. Verifică cablul Ethernet, adresa IP a PC-ului (169.254.x.x / DHCP) și contactul.");
             return;
         }
+        _discoveredVin.Clear();
         foreach (var en in list)
         {
             Log($"  {en.Ip}   adresă logică 0x{en.LogicalAddr:X4}   VIN {en.Vin}");
@@ -179,7 +180,7 @@ public partial class MainWindow : Window
                 if (ip.Length == 0) ip = "169.254.100.1";
                 t = new DoipTransport(ip);
                 kind = TransportKind.DoIP;
-                _discoveredVin.TryGetValue(ip, out knownVin);
+                _discoveredVin.Remove(ip, out knownVin);
             }
             else
             {
@@ -218,7 +219,7 @@ public partial class MainWindow : Window
         _ctx.Ecus.Clear();
         _ctx.Dtcs.Clear();
         _ctx.Profile = prof;
-        _ctx.Vin = knownVin ?? "";
+        _ctx.Vin = "";
         _ctx.Session = session;
         SetConnectedUi(true);
         Log("Conectat.");
@@ -230,11 +231,14 @@ public partial class MainWindow : Window
             {
                 var first = _ctx.DefaultEcu().Address;
                 var vin = await session.RunAsync(u => { u.Select(first); return u.ReadVin(); });
+                if (_ctx.Session != session) return;
                 if (vin.Length == 17) _ctx.Vin = vin;
                 else Log("VIN indisponibil la conectare — va fi căutat la scanarea calculatoarelor.");
             }
             catch (Exception ex) { Log("VIN: " + ex.Message); }
         }
+        if (_ctx.Session != session) return;
+        if (_ctx.Vin.Length == 0 && knownVin?.Length == 17) _ctx.Vin = knownVin;
         _vbatTimer.Start();
         Vbat_Tick(null, EventArgs.Empty);
     }
@@ -278,9 +282,8 @@ public partial class MainWindow : Window
             if (_ctx.Vin.Length == 17)
             {
                 Log("VIN: " + _ctx.Vin);
-                var p = VehicleProfile.ByVin(_ctx.Vin);
-                if (p != null && p != _ctx.Profile)
-                    Log($"Sugestie: VIN-ul indică profilul „{p.Name}”. Reconectează cu acest profil.");
+                if (VehicleCatalog.Series(_ctx.Vin) is string series)
+                    Log($"Identificare automată Mercedes · seria {series}.");
             }
         }
     }

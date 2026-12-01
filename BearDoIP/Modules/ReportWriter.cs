@@ -54,7 +54,7 @@ public static class ReportWriter
         }
 
         sb.Append($"<h2>Coduri de eroare ({ctx.Dtcs.Count})</h2>");
-        if (ctx.Dtcs.Count == 0) sb.Append("<p class=\"ok\">Nu au fost găsite coduri de eroare.</p>");
+        if (ctx.Dtcs.Count == 0) sb.Append($"<p>0 coduri afișate. Calculatoare cu rezultat de citire: {ctx.Ecus.Count(e => e.DtcCount.HasValue)}/{ctx.Ecus.Count}.</p>");
         else
         {
             sb.Append("<table><tr><th>Calculator</th><th>Cod</th><th>Descriere</th><th>Tip defect</th><th>Stare</th></tr>");

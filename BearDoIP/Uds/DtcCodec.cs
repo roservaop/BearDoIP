@@ -24,17 +24,19 @@ public static class DtcCodec
     }
 
     private static bool IsPad(int a, int b, int c) =>
-        (a == 0 && b == 0 && c == 0) || (a == 0xFF && b == 0xFF && c == 0xFF) || (a == 0 && b == 0);
+        (a == 0 && b == 0 && c == 0) || (a == 0xFF && b == 0xFF && c == 0xFF);
 
     /// <summary>Parse "59 02 &lt;availMask&gt; [dtc3 status]…".</summary>
+    public static bool IsUdsReport(byte[] d) => d.Length >= 3 && d[0] == 0x59 && d[1] == 2 && (d.Length - 3) % 4 == 0;
+
     public static List<Dtc> ParseUds(byte[] d)
     {
         var outp = new List<Dtc>();
-        if (d.Length < 3 || d[0] != 0x59 || d[1] != 0x02) return outp;
-        for (int i = 3; i + 3 <= d.Length; i += 4)
+        if (!IsUdsReport(d)) throw new FormatException("Răspuns DTC incomplet sau subfuncție incorectă.");
+        for (int i = 3; i + 3 < d.Length; i += 4)
         {
             int a = d[i], b = d[i + 1], c = d[i + 2];
-            int st = i + 3 < d.Length ? d[i + 3] : 0;
+            int st = d[i + 3];
             if (IsPad(a, b, c)) continue;
             outp.Add(new Dtc((a << 16) | (b << 8) | c, st));
         }
@@ -42,6 +44,9 @@ public static class DtcCodec
     }
 
     /// <summary>Parse OBD mode 03/07 answer ("43 [n] AA BB …") → DTCs with a synthetic status.</summary>
+    public static bool IsObdReport(byte[] d) => d.Length >= 2 && d[0] is 0x43 or 0x47 &&
+        (d.Length % 2 == 1 || d[1] == (d.Length - 2) / 2);
+
     public static List<Dtc> ParseObd(byte[] d, int status)
     {
         var outp = new List<Dtc>();
@@ -59,13 +64,14 @@ public static class DtcCodec
     }
 
     /// <summary>Real fault (active, pending, confirmed or failed since clear) vs. "supported but never failed".</summary>
-    public static bool IsRelevant(int status) => (status & 0x2D) != 0;
+    public static bool IsRelevant(int status) => (status & 0xAF) != 0;
 
     public static string StateText(int s)
     {
         var t = (s & 0x01) != 0 ? "Activ"
             : (s & 0x08) != 0 ? "Memorat"
             : (s & 0x04) != 0 ? "În așteptare"
+            : (s & 0x02) != 0 ? "Defect în ciclul curent"
             : (s & 0x20) != 0 ? "Istoric"
             : "Inactiv";
         return (s & 0x80) != 0 ? t + " · martor" : t;

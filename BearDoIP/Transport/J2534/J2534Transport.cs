@@ -89,7 +89,7 @@ public sealed unsafe class J2534Transport : IUdsTransport
             _respId = ecuAddress;          // e.g. 0x7E8
             _reqId = ecuAddress - 8;       // e.g. 0x7E0 (OBD convention)
         }
-        if (!_connected) return;
+        if (!_connected) throw new IOException("Canalul ISO15765 este închis.");
         // Most devices allow only ~10 filters: always remove the previous one before adding.
         if (_hasFilter)
         {
@@ -114,7 +114,7 @@ public sealed unsafe class J2534Transport : IUdsTransport
 
         var rc = _n.PassThruStartMsgFilter(_chan, FLOW_CONTROL_FILTER, &mask, &patt, &flow, out _filterId);
         _hasFilter = rc == 0;
-        if (rc != 0) LastError = $"PassThruStartMsgFilter cod {rc}";
+        if (rc != 0) throw new IOException(LastError = $"PassThruStartMsgFilter: {ErrorText(rc)}");
     }
 
     private static void PutId(byte* d, int id)
@@ -134,9 +134,11 @@ public sealed unsafe class J2534Transport : IUdsTransport
         tx.DataSize = (uint)(4 + uds.Length);
 
         uint num = 1;
-        if (_n.PassThruWriteMsgs(_chan, &tx, ref num, 500) != 0) return Array.Empty<byte>();
+        var write = _n.PassThruWriteMsgs(_chan, &tx, ref num, 500);
+        if (write != 0 || num != 1) throw new IOException($"PassThruWriteMsgs: {ErrorText(write)} ({num} mesaje)");
 
         var until = Environment.TickCount64 + timeoutMs;
+        var pendingLimit = until + 30000;
         while (true)
         {
             var left = until - Environment.TickCount64;
@@ -144,10 +146,12 @@ public sealed unsafe class J2534Transport : IUdsTransport
 
             PassThruMsg rx = new();
             uint rnum = 1;
-            _n.PassThruReadMsgs(_chan, &rx, ref rnum, (uint)Math.Min(left, 100));
+            var read = _n.PassThruReadMsgs(_chan, &rx, ref rnum, (uint)Math.Min(left, 100));
+            if (read is 0x09 or 0x10) continue;
+            if (read != 0) throw new IOException($"PassThruReadMsgs: {ErrorText(read)}");
             if (rnum == 0) continue;
             if ((rx.RxStatus & TX_MSG_TYPE) != 0) continue;   // our own transmit echo
-            if (rx.DataSize <= 4) continue;                    // first-frame / tx indications
+            if (rx.ProtocolID != ISO15765 || rx.DataSize is <= 4 or > 4128 || (rx.RxStatus & 0x0A) != 0) continue;                    // first-frame / tx indications
 
             int rid = (rx.Data[0] << 24) | (rx.Data[1] << 16) | (rx.Data[2] << 8) | rx.Data[3];
             if (rid != _respId) continue;
@@ -155,9 +159,10 @@ public sealed unsafe class J2534Transport : IUdsTransport
             int n = (int)rx.DataSize - 4;
             var outp = new byte[n];
             for (int i = 0; i < n; i++) outp[i] = rx.Data[4 + i];
-            if (n >= 3 && outp[0] == 0x7F && outp[2] == 0x78)
+            if (!BearDoIP.Uds.UdsResponse.Matches(uds[0], outp)) continue;
+            if (n == 3 && outp[0] == 0x7F && outp[2] == 0x78)
             {
-                until = Environment.TickCount64 + 5000; // response pending → P2* timing
+                until = Math.Min(pendingLimit, Environment.TickCount64 + 5000); // response pending → P2* timing
                 continue;
             }
             return outp;
@@ -170,10 +175,11 @@ public sealed unsafe class J2534Transport : IUdsTransport
     /// record which id answers with 7E 00 / 7F 3E. Afterwards the ISO 15765 channel is re-opened.
     /// Returns encoded addresses (req &lt;&lt; 16 | resp).
     /// </summary>
-    public List<int> ScanCan11(int fromId, int toId, int waitMs, Action<int, int>? progress, CancellationToken ct)
+    public (List<int> Pairs, List<int> Orphans) ScanCan11(int fromId, int toId, int waitMs, Action<int, int>? progress, CancellationToken ct)
     {
-        var found = new SortedSet<int>();
-        if (!_opened || _is29) return found.ToList();
+        // request id → response ids that answered it
+        var seen = new Dictionary<int, HashSet<int>>();
+        if (!_opened || _is29) return (new List<int>(), new List<int>());
 
         if (_hasFilter) { _n.PassThruStopMsgFilter(_chan, _filterId); _hasFilter = false; }
         if (_connected) { _n.PassThruDisconnect(_chan); _connected = false; }
@@ -184,13 +190,14 @@ public sealed unsafe class J2534Transport : IUdsTransport
         {
             LastError = "Canal CAN brut: " + ErrorText(rc);
             ConnectIso();
-            return found.ToList();
+            return (new List<int>(), new List<int>());
         }
         try
         {
             PassThruMsg mask = new() { ProtocolID = CAN, DataSize = 4 };
             PassThruMsg patt = new() { ProtocolID = CAN, DataSize = 4 }; // mask 0 → pass everything
-            _n.PassThruStartMsgFilter(ch, PASS_FILTER, &mask, &patt, null, out _);
+            var filter = _n.PassThruStartMsgFilter(ch, PASS_FILTER, &mask, &patt, null, out _);
+            if (filter != 0) throw new IOException("Filtru CAN brut: " + ErrorText(filter));
 
             for (int id = fromId; id <= toId; id++)
             {
@@ -216,8 +223,11 @@ public sealed unsafe class J2534Transport : IUdsTransport
                     int rid = (rx.Data[0] << 24) | (rx.Data[1] << 16) | (rx.Data[2] << 8) | rx.Data[3];
                     if (rid == id) continue;
                     byte d0 = rx.Data[4], d1 = rx.Data[5], d2 = rx.Data[6];
-                    if ((d0 == 0x02 && d1 == 0x7E) || (d0 == 0x03 && d1 == 0x7F && d2 == 0x3E))
-                        found.Add((id << 16) | (rid & 0x7FF));
+                    if ((d0 == 0x02 && d1 == 0x7E && d2 == 0) || (d0 == 0x03 && d1 == 0x7F && d2 == 0x3E && rx.DataSize >= 8 && rx.Data[7] is not (0x25 or 0x78)))
+                    {
+                        if (!seen.TryGetValue(id, out var set)) seen[id] = set = new HashSet<int>();
+                        set.Add(rid & 0x7FF);
+                    }
                 }
             }
         }
@@ -226,8 +236,25 @@ public sealed unsafe class J2534Transport : IUdsTransport
             _n.PassThruDisconnect(ch);
             ConnectIso();
         }
-        return found.ToList();
+
+        // A request id answered by 2+ ECUs is a functional (broadcast) id, not a physical pair.
+        // Keep only 1:1 pairs; responders seen only on functional ids are returned as orphans so the
+        // caller can look for their physical request id (Mercedes: resp + 0x80, OBD: resp - 8).
+        var pairs = new SortedDictionary<int, int>(); // resp → req
+        foreach (var (req, resps) in seen.OrderBy(kv => kv.Key))
+            if (resps.Count == 1)
+            {
+                var resp = resps.First();
+                if (!pairs.ContainsKey(resp)) pairs[resp] = req;
+            }
+        var orphans = seen.Where(kv => kv.Value.Count > 1).SelectMany(kv => kv.Value)
+            .Distinct().Where(r => !pairs.ContainsKey(r)).OrderBy(r => r).ToList();
+        FunctionalIds = seen.Where(kv => kv.Value.Count > 1).Select(kv => kv.Key).ToList();
+        return (pairs.Select(kv => (kv.Value << 16) | kv.Key).OrderBy(x => x).ToList(), orphans);
     }
+
+    /// <summary>Functional request ids found by the last <see cref="ScanCan11"/> (for the log).</summary>
+    public List<int> FunctionalIds { get; private set; } = new();
 
     public double? ReadBatteryVoltage()
     {

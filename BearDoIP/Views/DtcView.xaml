@@ -20,7 +20,7 @@
                         <TextBlock Text="FILTRU CALCULATOR" Style="{StaticResource Caption}"/>
                         <ComboBox x:Name="CmbFilter" Width="240" SelectionChanged="Filter_Changed"/>
                     </StackPanel>
-                    <CheckBox x:Name="ChkInactive" Content="Include inactive" Margin="0,16,12,0"
+                    <CheckBox x:Name="ChkInactive" Content="Include inactive" IsChecked="False" Margin="0,16,12,0"
                               ToolTip="Arată și codurile suportate dar fără defect (status fără bitul 0/2/3/5)"/>
                     <Button x:Name="BtnRead" Content="Citește coduri" Background="{StaticResource Lime}"
                             Margin="0,16,0,0" Click="Read_Click"/>

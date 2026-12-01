@@ -17,6 +17,7 @@
                 <StackPanel>
                     <TextBlock Text="VEHICUL" Style="{StaticResource Caption}"/>
                     <TextBlock x:Name="TxtVin" Text="VIN necunoscut" FontSize="24" FontWeight="Bold" FontFamily="Consolas"/>
+                    <Button Content="Catalog semnale · Sprinter 906" HorizontalAlignment="Left" Click="Catalog_Click" Tag="Sprinter-906.csv" Style="{StaticResource Ghost}"/>
                     <TextBlock x:Name="TxtInfo" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" MinWidth="420">
@@ -46,6 +47,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Adresă" Binding="{Binding AddressText}" Width="120"/>
                         <DataGridTextColumn Header="Calculator" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="Nr. piesă" Binding="{Binding PartNumber}" Width="150"/>
                         <DataGridTextColumn Header="Coduri" Binding="{Binding DtcText}" Width="110"/>
                         <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="200"/>
                     </DataGrid.Columns>

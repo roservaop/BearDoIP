@@ -45,6 +45,30 @@ public sealed class VehicleProfile
         Wmi = new[] { "WDB", "WDC", "WDD", "WDF", "W1K", "W1N", "W1V", "W1T", "WMX", "4JG", "55S" },
     };
 
+    public static readonly VehicleProfile Mercedes211219 = new()
+    {
+        Id = "mb-211-219-can11",
+        Name = "Mercedes-Benz · 211 / 219 · CAN 11-bit",
+        Brand = "Mercedes-Benz",
+        Is29 = false,
+        RawScanFrom = MercedesCan11.RawScanFrom,
+        RawScanTo = MercedesCan11.RawScanTo,
+        ScanAddresses = MercedesCan11.ScanAddresses,
+        ObdEcu = MercedesCan11.ObdEcu,
+    };
+
+    public static readonly VehicleProfile Mercedes203209 = new()
+    {
+        Id = "mb-203-209-can11",
+        Name = "Mercedes-Benz · 203 / 209 · CAN 11-bit",
+        Brand = "Mercedes-Benz",
+        Is29 = false,
+        RawScanFrom = MercedesCan11.RawScanFrom,
+        RawScanTo = MercedesCan11.RawScanTo,
+        ScanAddresses = MercedesCan11.ScanAddresses,
+        ObdEcu = MercedesCan11.ObdEcu,
+    };
+
     public static readonly VehicleProfile MercedesCan29 = new()
     {
         Id = "mb-can29",
@@ -81,7 +105,7 @@ public sealed class VehicleProfile
         ObdEcu = 0x10,
     };
 
-    public static IReadOnlyList<VehicleProfile> All { get; } = new[] { MercedesCan11, MercedesCan29, GenericCan11, GenericCan29 };
+    public static IReadOnlyList<VehicleProfile> All { get; } = new[] { MercedesCan11, Mercedes211219, Mercedes203209, MercedesCan29, GenericCan11, GenericCan29 };
 
     public static VehicleProfile? ByVin(string vin)
     {

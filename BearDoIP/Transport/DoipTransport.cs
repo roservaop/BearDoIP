@@ -68,7 +68,7 @@ public sealed class DoipTransport : IUdsTransport
         payload[2] = (byte)activationType;
         Send(PtRoutingActReq, payload);
         var (pt, resp) = Recv(3000);
-        if (pt != PtRoutingActResp || resp.Length < 5) return false;
+        if (pt != PtRoutingActResp || resp.Length < 9 || ((resp[0] << 8) | resp[1]) != _sourceAddr) return false;
         EntityAddr = (resp[2] << 8) | resp[3];
         return resp[4] == RoutingOk;
     }
@@ -80,6 +80,7 @@ public sealed class DoipTransport : IUdsTransport
         if (_stream == null) return Array.Empty<byte>();
         Drain();
         SendDiag(_target, uds);
+        var pendingLimit = Environment.TickCount64 + timeoutMs + 30000;
 
         var until = Environment.TickCount64 + timeoutMs;
         while (true)
@@ -92,18 +93,20 @@ public sealed class DoipTransport : IUdsTransport
                 case PtDiagAck:
                     continue; // positive ack, the real answer follows
                 case PtDiagNack:
-                    return Array.Empty<byte>(); // unknown target / not reachable
+                    if (resp.Length < 5 || ((resp[2] << 8) | resp[3]) != _sourceAddr || ((resp[0] << 8) | resp[1]) != _target) continue;
+                    throw new IOException($"DoIP NACK 0x{resp[4]:X2} pentru 0x{_target:X4}");
                 case PtAliveReq:
                     Send(PtAliveResp, Addr2(_sourceAddr));
                     continue;
                 case PtDiag:
                     if (resp.Length <= 4) continue;
                     var src = (resp[0] << 8) | resp[1];
-                    if (src != _target) continue; // stray answer from another ECU
+                    if (src != _target || ((resp[2] << 8) | resp[3]) != _sourceAddr) continue; // stray answer from another ECU
                     var outp = resp[4..];
-                    if (outp.Length >= 3 && outp[0] == 0x7F && outp[2] == 0x78)
+                    if (!BearDoIP.Uds.UdsResponse.Matches(uds[0], outp)) continue;
+                    if (outp.Length == 3 && outp[0] == 0x7F && outp[2] == 0x78)
                     {
-                        until = Environment.TickCount64 + 5000; // P2* extended timing
+                        until = Math.Min(pendingLimit, Environment.TickCount64 + 5000); // P2* extended timing
                         continue;
                     }
                     return outp;
@@ -130,7 +133,8 @@ public sealed class DoipTransport : IUdsTransport
             var (pt, resp) = Recv((int)left);
             if (pt == -1 || pt == PtDiagNack) break;
             if (pt == PtAliveReq) { Send(PtAliveResp, Addr2(_sourceAddr)); continue; }
-            if (pt == PtDiag && resp.Length >= 5) found.Add((resp[0] << 8) | resp[1]);
+            if (pt == PtDiag && resp.Length >= 6 && ((resp[2] << 8) | resp[3]) == _sourceAddr &&
+                BearDoIP.Uds.UdsResponse.IsPresence(resp[4..])) found.Add((resp[0] << 8) | resp[1]);
         }
         return found.ToList();
     }
