@@ -154,7 +154,7 @@ public static class ProcedureRunner
         if (def.Id.StartsWith("w907", StringComparison.OrdinalIgnoreCase) &&
             (!W907Identity.IsKnownVin(ctx.Vin) || ctx.Profile.Brand != "Mercedes-Benz"))
         { log("Identificare W907 neconfirmată; verificarea a fost blocată."); return false; }
-        if (def.Level == 2 && (ctx.Session?.Kind != BearDoIP.Transport.TransportKind.J2534 || ecu <= 0xFFFF))
+        if (def.Level == 2 && (ctx.Session?.Kind != TransportKind.J2534 || ecu <= 0xFFFF))
         { log("Verificarea de nivel 2 cere perechea CAN validată."); return false; }
         if (!uds.TrySelect(ecu, log)) return false;
         log($"▶ {def.Title} — calculator 0x{ecu:X2}");
