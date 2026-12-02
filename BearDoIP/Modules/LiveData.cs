@@ -58,6 +58,7 @@ public sealed class LiveParam : ObservableObject
             {
                 var r = uds.ReadDid(Did, 1000);
                 if (!r.Positive || r.Raw.Length < 3) return (null, Err(r));
+                if (((r.Raw[1] << 8) | r.Raw[2]) != Did || Start < 0) return (null, "DID / offset invalid");
                 var data = r.Raw[3..];
                 if (Format == "hex") return (null, HexUtil.Of(data, Math.Min(Start, data.Length)));
                 if (Format == "ascii") return (null, HexUtil.TextOrHex(data.Skip(Start).ToArray()));
@@ -120,6 +121,8 @@ public sealed class LiveDefinitionLibrary
     {
         public string Brand { get; set; } = "*";
         public string Ecu { get; set; } = "*";
+        public string VariantPrefix { get; set; } = "";
+        [System.Text.Json.Serialization.JsonIgnore] public bool W907 { get; set; }
         public List<ParamDef> Params { get; set; } = new();
     }
 
@@ -137,22 +140,30 @@ public sealed class LiveDefinitionLibrary
             try
             {
                 var df = JsonSerializer.Deserialize<DefFile>(File.ReadAllText(f), DataFiles.Json);
-                if (df != null) _files.Add(df);
+                if (df != null)
+                {
+                    df.W907 = Path.GetFileName(f).Contains("w907", StringComparison.OrdinalIgnoreCase);
+                    if (df.W907 && string.IsNullOrWhiteSpace(df.VariantPrefix))
+                        df.VariantPrefix = W907Identity.LegacyPrefix(HexUtil.ParseAddr(df.Ecu));
+                    _files.Add(df);
+                }
             }
             catch (Exception ex) { LoadErrors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
         }
     }
 
-    public IEnumerable<LiveParam> For(string brand, int ecu)
+    public IEnumerable<LiveParam> For(string brand, int ecu, string vin = "", byte[]? variant = null)
     {
         foreach (var f in _files)
         {
             if (f.Brand != "*" && !f.Brand.Equals(brand, StringComparison.OrdinalIgnoreCase)) continue;
             if (f.Ecu != "*" && HexUtil.ParseAddr(f.Ecu) != ecu) continue;
+            if (f.W907 && !W907Identity.IsKnownVin(vin)) continue;
             foreach (var p in f.Params)
             {
                 var did = HexUtil.ParseInt(p.Did);
-                if (did <= 0) continue;
+                if (did <= 0 || p.Start < 0 || p.Len < 1 || p.Len > 8) continue;
+                if (did != 0xF100 && (f.W907 || !string.IsNullOrWhiteSpace(f.VariantPrefix)) && !W907Identity.Matches(variant, f.VariantPrefix)) continue;
                 yield return new LiveParam
                 {
                     Name = p.Name, Unit = p.Unit, Source = LiveSource.Oem, Did = did,
@@ -184,7 +195,11 @@ public static class LiveCatalog
                 SourceText = src == LiveSource.Obd01 ? $"OBD 01 {pid:X2}" : $"UDS 22 F4{pid:X2}",
             });
         }
-        list.AddRange(ctx.LiveDefs.For(ctx.Profile.Brand, ecu));
+        var variant = ctx.Profile.Brand == "Mercedes-Benz" && W907Identity.IsKnownVin(ctx.Vin) ? uds.ReadDidData(0xF100, 1000) : null;
+        list.AddRange(ctx.LiveDefs.For(ctx.Profile.Brand, ecu, ctx.Vin, variant)
+            .DistinctBy(p => (p.Did, p.Start, p.Len, p.Signed, p.Scale, p.Offset, p.Format)));
+        if (W907Identity.IsKnownVin(ctx.Vin) && W907Identity.ConfirmedName(ecu, variant) is string name)
+            ctx.Log("Identificare F100: " + name);
         return list;
     }
 

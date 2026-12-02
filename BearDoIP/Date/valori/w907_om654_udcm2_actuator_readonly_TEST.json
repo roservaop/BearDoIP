@@ -1,0 +1,51 @@
+{
+  "brand": "Mercedes-Benz",
+  "ecu": "0x7E4/0x7EC",
+  "variantPrefix": "001D30",
+  "params": [
+    {
+      "name": "OM654 - Presiune AdBlue [TEST]",
+      "did": "0x601B",
+      "start": 0,
+      "len": 2,
+      "scale": 0.0009765625,
+      "unit": "bar",
+      "signed": true,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Dozator 1 comanda prescrisa [%] [TEST]",
+      "did": "0x4001",
+      "start": 0,
+      "len": 2,
+      "scale": 0.006103515625,
+      "unit": "%",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Dozator 2 comanda prescrisa [%] [TEST]",
+      "did": "0x4006",
+      "start": 0,
+      "len": 2,
+      "scale": 0.006103515625,
+      "unit": "%",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Pompa turatie RAW [TEST]",
+      "did": "0x6135",
+      "start": 0,
+      "len": 2,
+      "scale": 1,
+      "unit": "raw",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    }
+  ]
+}

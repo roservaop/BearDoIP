@@ -1,0 +1,139 @@
+{
+  "brand": "Mercedes-Benz",
+  "ecu": "0x7E0/0x7E8",
+  "variantPrefix": "00223F",
+  "params": [
+    {
+      "name": "OM654 - Identificator MRD1 (asteptat 00 22 3F)",
+      "did": "0xF100",
+      "start": 0,
+      "len": 4,
+      "scale": 1,
+      "unit": "",
+      "signed": false,
+      "format": "hex",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Kilometraj CDI [corelat]",
+      "did": "0x5009",
+      "start": 0,
+      "len": 4,
+      "scale": 0.1,
+      "unit": "km",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Kilometraj ultima regenerare [corelat]",
+      "did": "0xA0CC",
+      "start": 0,
+      "len": 4,
+      "scale": 0.001,
+      "unit": "km",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Combustibil de la inlocuire DPF [corelat]",
+      "did": "0xC47A",
+      "start": 0,
+      "len": 4,
+      "scale": 0.001,
+      "unit": "L",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Grad umplere DPF [TEST]",
+      "did": "0x7928",
+      "start": 0,
+      "len": 2,
+      "scale": 0.125,
+      "unit": "%",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Funingine C292 [TEST]",
+      "did": "0xC292",
+      "start": 0,
+      "len": 2,
+      "scale": 0.001,
+      "unit": "g",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Funingine 9EA0 [TEST]",
+      "did": "0x9EA0",
+      "start": 0,
+      "len": 2,
+      "scale": 0.001,
+      "unit": "g",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Distanta de la regenerare [TEST]",
+      "did": "0xA0BC",
+      "start": 0,
+      "len": 2,
+      "scale": 0.0125,
+      "unit": "km",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - DID 8427 [RAW; timp regenerare candidat]",
+      "did": "0x8427",
+      "start": 0,
+      "len": 2,
+      "scale": 1,
+      "unit": "raw",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Presiune supraalimentare [TEST]",
+      "did": "0x9561",
+      "start": 0,
+      "len": 2,
+      "scale": 0.25,
+      "unit": "hPa",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Contrapresiune inainte de turbo [TEST]",
+      "did": "0x8906",
+      "start": 0,
+      "len": 2,
+      "scale": 0.25,
+      "unit": "hPa",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Parcurs de la ultima inlocuire DPF [TEST, eticheta Xentry]",
+      "did": "0xC479",
+      "start": 0,
+      "len": 4,
+      "scale": 0.001,
+      "unit": "km",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    }
+  ]
+}

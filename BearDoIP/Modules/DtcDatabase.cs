@@ -12,7 +12,7 @@ public sealed class DtcDatabase
         public Dictionary<string, string> Codes { get; set; } = new();
     }
 
-    private readonly List<(string Brand, Dictionary<string, string> Codes)> _oem = new();
+    private readonly List<(string Brand, bool W907, Dictionary<string, string> Codes)> _oem = new();
     public List<string> LoadErrors { get; } = new();
     public int OemCount => _oem.Sum(x => x.Codes.Count);
 
@@ -29,17 +29,18 @@ public sealed class DtcDatabase
                 var df = JsonSerializer.Deserialize<DtcFile>(File.ReadAllText(f), DataFiles.Json);
                 if (df == null) continue;
                 var dict = new Dictionary<string, string>(df.Codes, StringComparer.OrdinalIgnoreCase);
-                _oem.Add((df.Brand, dict));
+                _oem.Add((df.Brand, Path.GetFileName(f).Contains("w907", StringComparison.OrdinalIgnoreCase), dict));
             }
             catch (Exception ex) { LoadErrors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
         }
     }
 
-    public string Describe(string code, int ftb, string brand)
+    public string Describe(string code, int ftb, string brand, string vin = "")
     {
-        foreach (var (b, codes) in _oem)
+        foreach (var (b, w907, codes) in _oem)
         {
             if (b != "*" && !b.Equals(brand, StringComparison.OrdinalIgnoreCase)) continue;
+            if (w907 && !W907Identity.IsKnownVin(vin)) continue;
             if (ftb >= 0 && codes.TryGetValue($"{code}-{ftb:X2}", out var s1)) return s1;
             if (codes.TryGetValue(code, out var s2)) return s2;
         }

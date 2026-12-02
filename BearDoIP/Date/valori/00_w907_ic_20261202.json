@@ -1,0 +1,29 @@
+{
+  "brand": "Mercedes-Benz",
+  "ecu": "0x641/0x5C1",
+  "variantPrefix": "00C80D",
+  "params": [
+    {
+      "name": "Kilometraj IC907 (W907 testat)",
+      "did": "0x0200",
+      "start": 0,
+      "len": 3,
+      "scale": 1,
+      "unit": "km",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "W907 - Identificator diagnoza IC (HEX)",
+      "did": "0xF100",
+      "start": 0,
+      "len": 4,
+      "scale": 1,
+      "unit": "",
+      "signed": false,
+      "format": "hex",
+      "offset": 0
+    }
+  ]
+}

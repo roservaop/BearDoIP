@@ -41,6 +41,21 @@ public static class DataFiles
         WriteIfMissing(Path.Combine(DtcDefs, "_SABLON_coduri.json"), Templates.DtcDefs);
         WriteIfMissing(Path.Combine(EcuNames, "_SABLON_calculatoare.json"), Templates.EcuNames);
         WriteIfMissing(Path.Combine(Root, "CITESTE-MA.txt"), Templates.Readme);
+        SeedBundled();
+    }
+
+    private static void SeedBundled()
+    {
+        foreach (var (sub, dest) in new[] { ("proceduri", Procedures), ("valori", LiveDefs), ("coduri", DtcDefs), ("calculatoare", EcuNames) })
+        {
+            var dir = Path.Combine(AppContext.BaseDirectory, "Date", sub);
+            if (!Directory.Exists(dir)) continue;
+            foreach (var file in Directory.GetFiles(dir, "*.json"))
+            {
+                var target = Path.Combine(dest, Path.GetFileName(file));
+                if (!File.Exists(target)) File.Copy(file, target, false);
+            }
+        }
     }
 
     /// <summary>JSON files of a folder, templates ("_*.json") excluded.</summary>

@@ -18,6 +18,7 @@ public partial class LiveView : UserControl, IFeatureView
     private readonly ICollectionView _view;
     private CancellationTokenSource? _cts;
     private int _loadedEcu = -1;
+    private DiagSession? _loadedSession;
 
     public LiveView(DiagContext ctx)
     {
@@ -32,7 +33,13 @@ public partial class LiveView : UserControl, IFeatureView
         GridLive.ItemsSource = _view;
         _ctx.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(DiagContext.Session) && _ctx.Session == null) _cts?.Cancel();
+            if (e.PropertyName == nameof(DiagContext.Session))
+            {
+                _cts?.Cancel();
+                _loadedEcu = -1;
+                _loadedSession = null;
+                _params.Clear();
+            }
             Refresh();
         };
     }
@@ -71,9 +78,11 @@ public partial class LiveView : UserControl, IFeatureView
         {
             _ctx.LiveDefs.Reload();
             var list = await s.RunAsync(u => LiveCatalog.Discover(u, _ctx, ecu.Address));
+            if (_ctx.Session != s) return;
             _params.Clear();
             foreach (var p in list) _params.Add(p);
             _loadedEcu = ecu.Address;
+            _loadedSession = s;
             // Pre-select the classics so "Start" shows something useful immediately.
             foreach (var p in _params.Where(p => p.Obd != null && p.Obd.Pid is 0x0C or 0x0D or 0x05 or 0x42 or 0x0B))
                 p.Selected = true;
@@ -92,6 +101,8 @@ public partial class LiveView : UserControl, IFeatureView
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session is not { } s || Running) return;
+        if (_loadedSession != s || CmbEcu.SelectedItem is not EcuInfo chosen || chosen.Address != _loadedEcu)
+        { MessageBox.Show("Încarcă parametrii pentru calculatorul selectat.", "Valori reale"); return; }
         var sel = _params.Where(p => p.Selected).ToList();
         if (sel.Count == 0)
         {

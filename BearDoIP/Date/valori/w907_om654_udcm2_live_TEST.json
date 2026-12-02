@@ -1,0 +1,40 @@
+{
+  "brand": "Mercedes-Benz",
+  "ecu": "0x7E4/0x7EC",
+  "variantPrefix": "001D30",
+  "params": [
+    {
+      "name": "OM654 - Identificator UDCM2 (asteptat 00 1D 30)",
+      "did": "0xF100",
+      "start": 0,
+      "len": 4,
+      "scale": 1,
+      "unit": "",
+      "signed": false,
+      "format": "hex",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Nivel AdBlue [TEST]",
+      "did": "0x6008",
+      "start": 0,
+      "len": 1,
+      "scale": 0.39215686274509803,
+      "unit": "%",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    },
+    {
+      "name": "OM654 - Cantitate AdBlue [TEST]",
+      "did": "0x6009",
+      "start": 0,
+      "len": 2,
+      "scale": 0.0009765625,
+      "unit": "L",
+      "signed": false,
+      "format": "num",
+      "offset": 0
+    }
+  ]
+}

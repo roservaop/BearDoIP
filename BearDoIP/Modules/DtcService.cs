@@ -52,7 +52,7 @@ public static class DtcService
         Code = viaObd || format == 0 ? d.Code : $"0x{d.Raw3:X6}",
         Ftb = viaObd || format != 0 ? "" : d.Ftb.ToString("X2"),
         FtbText = viaObd || format != 0 ? "" : DtcCodec.FtbText(d.Ftb),
-        Description = !viaObd && format != 0 ? (format < 0 ? "Format DTC nedeclarat" : $"Format ECU 0x{format:X2} · descriere indisponibilă") : ctx.DtcDb.Describe(d.Code, viaObd ? -1 : d.Ftb, ctx.Profile.Brand),
+        Description = !viaObd && format != 0 ? (format < 0 ? "Format DTC nedeclarat" : $"Format ECU 0x{format:X2} · descriere indisponibilă") : ctx.DtcDb.Describe(d.Code, viaObd ? -1 : d.Ftb, ctx.Profile.Brand, ctx.Vin),
         StateText = viaObd ? (d.Status == 0x04 ? "În așteptare" : "Memorat") : DtcCodec.StateText(d.Status),
         ViaObd = viaObd,
     };
