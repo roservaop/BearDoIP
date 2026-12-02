@@ -39,6 +39,7 @@ public partial class CanCaptureWindow : Window
         var selectedDevice = Device.SelectedItem;
         try
         {
+            var filter = CanIdFilter.Parse(Ids.Text);
             Directory.CreateDirectory(DataFiles.Recordings);
             var dialog = new SaveFileDialog { Filter = "Jurnal CAN (*.csv)|*.csv", DefaultExt = ".csv",
                 InitialDirectory = DataFiles.Recordings, FileName = $"CAN_{DateTime.Now:yyyyMMdd_HHmmss}.csv" };
@@ -53,22 +54,22 @@ public partial class CanCaptureWindow : Window
             Counter.Text = "";
             Destination.Text = dialog.FileName;
             Status.Text = "Se deschide canalul CAN…";
-            var progress = new Progress<(long Frames, long Overflows)>(p =>
+            var progress = new Progress<CanCaptureStats>(p =>
             {
                 if (_stop != cancel) return;
-                Status.Text = p.Frames == 0 ? "Ascultare activă. Se așteaptă primul cadru." : "Se înregistrează.";
-                Counter.Text = $"Cadre salvate: {p.Frames:N0} · Depășiri de buffer raportate: {p.Overflows}";
+                Status.Text = p.Total == 0 ? "Recepție: niciun cadru observat." : "Recepție CAN (nu confirmă starea internă sleep).";
+                Counter.Text = $"Salvate: {p.Frames:N0} / total: {p.Total:N0} · {p.Fps:F1} cadre/s · liniște: {p.LastFrameSeconds:F1} s · overflow: {p.Overflows}";
             });
             if (_session?.Transport is J2534Transport connected)
             {
                 await _session.RunAsync(u =>
                 {
-                    try { connected.RecordCsv(baud, mode, dialog.FileName, cancel.Token, progress); }
+                    try { connected.RecordCsv(baud, mode, dialog.FileName, cancel.Token, progress, filter); }
                     finally { u.ResetTarget(); }
                 }, cancel.Token);
             }
             else if (selectedDevice is J2534Registry.Device driver)
-                await Task.Run(() => CanCsvRecorder.Record(driver.DllPath, baud, mode, dialog.FileName, cancel.Token, progress));
+                await Task.Run(() => CanCsvRecorder.Record(driver.DllPath, baud, mode, dialog.FileName, cancel.Token, progress, filter));
             else throw new IOException("Selectează un adaptor J2534.");
             Status.Text = "Înregistrare oprită. Fișierul CSV a fost salvat.";
         }

@@ -257,7 +257,7 @@ public sealed unsafe class J2534Transport : IUdsTransport
     public List<int> FunctionalIds { get; private set; } = new();
 
     internal void RecordCsv(uint baud, uint mode, string path, CancellationToken stop,
-        IProgress<(long Frames, long Overflows)> progress)
+        IProgress<CanCaptureStats> progress, CanIdFilter filter)
     {
         if (!_opened) throw new IOException("Adaptor închis.");
         if (_connected)
@@ -266,7 +266,7 @@ public sealed unsafe class J2534Transport : IUdsTransport
             if (rc != 0) throw new IOException("Comutare canal: " + ErrorText(rc));
             _connected = _hasFilter = false;
         }
-        try { CanCsvRecorder.RecordOnDevice(_n, _dev, baud, mode, path, stop, progress); }
+        try { CanCsvRecorder.RecordOnDevice(_n, _dev, baud, mode, path, stop, progress, filter); }
         finally
         {
             if (!ConnectIso()) throw new IOException("Reluarea diagnozei a eșuat. Reconectează adaptorul în aplicație. " + LastError);
