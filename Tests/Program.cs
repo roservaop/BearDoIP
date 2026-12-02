@@ -21,6 +21,17 @@ void Check(bool condition, string label)
     if (!condition) throw new Exception(label);
     Console.WriteLine("OK " + label);
 }
+var canFilter = BearDoIP.Transport.J2534.CanIdFilter.Parse("0x7E4, 7EC / 18DAF110");
+Check(canFilter.Matches(0x7E4) && canFilter.Matches(0x7EC) && canFilter.Matches(0x18DAF110) && !canFilter.Matches(0x7E0), "CAN exact ID filter");
+Check(BearDoIP.Transport.J2534.CanIdFilter.Parse("").Matches(0x123), "empty CAN filter captures all");
+try { BearDoIP.Transport.J2534.CanIdFilter.Parse("20000000"); throw new Exception("Invalid CAN filter accepted"); }
+catch (FormatException) { }
+Check(BearDoIP.Core.W907Identity.IsKnownVin("WDB907633KP068176") &&
+    BearDoIP.Core.W907Identity.IsKnownVin("W1V3KDFZ1SP772465") &&
+    !BearDoIP.Core.W907Identity.IsKnownVin("WDD17700000000001"), "W907 VIN scope");
+Check(BearDoIP.Core.W907Identity.ConfirmedName(0x07E007E8, [0x00,0x22,0x3F,0x01]) == "CDI – OM654 (MRD1)" &&
+    BearDoIP.Core.W907Identity.ConfirmedName(0x07E007E8, [0x02,0x32,0x03]) == "CDI – OM651" &&
+    BearDoIP.Core.W907Identity.ConfirmedName(0x07E407EC, [0x00,0x22,0x3F]) == null, "exact ECU variant prefix");
 Check(DtcCodec.ParseUds([0x59,2,0xFF]).Count == 0, "empty valid report");
 Check(!DtcCodec.IsUdsReport([0x59,2,0xFF,1,2,3]), "truncated report");
 Check(!DtcCodec.IsUdsReport([0x59,1,0xFF]), "wrong subfunction");
