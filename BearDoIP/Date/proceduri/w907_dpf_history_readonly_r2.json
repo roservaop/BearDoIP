@@ -1,0 +1,42 @@
+{
+  "id": "w907_om654_dpf_history_readonly_r2",
+  "title": "W907 OM654 – istoric regenerări RAW",
+  "category": "Utilitare",
+  "brand": "Mercedes-Benz",
+  "level": 1,
+  "validated": false,
+  "ecu": "0x7E0/0x7E8",
+  "description": "Istoric brut; decodarea completă nu este validată.",
+  "preconditions": [
+    "Vehicul staționar; contact pus; tensiune stabilă.",
+    "Numai citire. Xentry și ceilalți testeri activi deconectați."
+  ],
+  "steps": [
+    {
+      "type": "read",
+      "did": "0xF100",
+      "optional": false,
+      "expect": "00 22 3F"
+    },
+    {
+      "type": "read",
+      "did": "0xA0C8",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xA0C9",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xA0CA",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xA0CB",
+      "optional": true
+    }
+  ]
+}

@@ -77,7 +77,13 @@ public sealed class ProcedureDef
     {
         var p = new List<string>();
         if (Steps.Count == 0) p.Add("Procedura nu are pași.");
-        if (Level > (int)FeatureCatalog.ImplementedLevel)
+        bool advancedReadOnly = Level == 2 && Steps.Count > 0 &&
+            Steps.All(s => (s.Kind is "read" or "message" or "delay") && string.IsNullOrWhiteSpace(s.Ecu)) &&
+            Steps[0].Kind == "read" && HexUtil.ParseInt(Steps[0].Did) == 0xF100 && !Steps[0].Optional &&
+            !string.IsNullOrWhiteSpace(Steps[0].Expect);
+        if (Writes && (!Validated || Id.StartsWith("w907", StringComparison.OrdinalIgnoreCase)))
+            p.Add("Procedura cu scriere nu este aprobată în acest build.");
+        if (Level < 1 || (Level > (int)FeatureCatalog.ImplementedLevel && !advancedReadOnly))
             p.Add($"Procedura este de nivel {Level}; nivelul implementat acum este {(int)FeatureCatalog.ImplementedLevel}.");
         for (int i = 0; i < Steps.Count; i++)
         {
@@ -143,14 +149,21 @@ public static class ProcedureRunner
     public static bool Run(UdsClient uds, DiagContext ctx, ProcedureDef def, int ecu,
         Func<string, bool> ask, Action<string> log, CancellationToken ct)
     {
-        uds.Select(ecu);
+        var problems = def.Problems();
+        if (problems.Count != 0) { foreach (var problem in problems) log(problem); return false; }
+        if (def.Id.StartsWith("w907", StringComparison.OrdinalIgnoreCase) &&
+            (!W907Identity.IsKnownVin(ctx.Vin) || ctx.Profile.Brand != "Mercedes-Benz"))
+        { log("Identificare W907 neconfirmată; verificarea a fost blocată."); return false; }
+        if (def.Level == 2 && (ctx.Session?.Kind != BearDoIP.Transport.TransportKind.J2534 || ecu <= 0xFFFF))
+        { log("Verificarea de nivel 2 cere perechea CAN validată."); return false; }
+        if (!uds.TrySelect(ecu, log)) return false;
         log($"▶ {def.Title} — calculator 0x{ecu:X2}");
         for (int i = 0; i < def.Steps.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             var s = def.Steps[i];
             var target = string.IsNullOrEmpty(s.Ecu) ? ecu : ResolveEcu(s.Ecu, ctx, ecu);
-            uds.Select(target);
+            if (!uds.TrySelect(target, log)) return false;
             log($"[{i + 1}/{def.Steps.Count}] {s.Describe()}");
             bool ok;
             try { ok = Exec(uds, ctx, s, target, ask, log, ct); }
@@ -188,7 +201,9 @@ public static class ProcedureRunner
                 var did = HexUtil.ParseInt(s.Did);
                 r = uds.ReadDid(did);
                 if (!Report(r, log)) return false;
-                var data = r.Raw.Length > 3 ? r.Raw[3..] : Array.Empty<byte>();
+                if (r.Raw.Length < 3 || ((r.Raw[1] << 8) | r.Raw[2]) != did)
+                { log("Răspuns DID nepotrivit."); return false; }
+                var data = r.Raw[3..];
                 log("   = " + HexUtil.TextOrHex(data));
                 return Expect(data, s.Expect, log);
             }

@@ -17,7 +17,7 @@ public sealed class EcuNameLibrary
         public Dictionary<string, string> Ecus { get; set; } = new();
     }
 
-    private readonly List<(string Brand, Dictionary<int, string> Map)> _files = new();
+    private readonly List<(string Brand, bool W907, Dictionary<int, string> Map)> _files = new();
     public List<string> LoadErrors { get; } = new();
 
     public EcuNameLibrary() => Reload();
@@ -43,17 +43,18 @@ public sealed class EcuNameLibrary
                     var a = HexUtil.ParseAddr(k);
                     if (a >= 0 && !string.IsNullOrWhiteSpace(v)) map[a] = v.Trim();
                 }
-                _files.Add((nf.Brand, map));
+                _files.Add((nf.Brand, Path.GetFileName(f).Contains("w907", StringComparison.OrdinalIgnoreCase), map));
             }
             catch (Exception ex) { LoadErrors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
         }
     }
 
-    public string? Lookup(string brand, int addr)
+    public string? Lookup(string brand, int addr, string vin = "")
     {
-        foreach (var (b, map) in _files)
+        foreach (var (b, w907, map) in _files)
         {
             if (b != "*" && !b.Equals(brand, StringComparison.OrdinalIgnoreCase)) continue;
+            if (w907 && !W907Identity.IsKnownVin(vin)) continue;
             if (map.TryGetValue(addr, out var n)) return n;
             // a file keyed by the response id alone ("0x7E8") also matches the pair "0x7E0/0x7E8"
             if (addr > 0xFFFF && map.TryGetValue(addr & 0xFFFF, out var n2)) return n2;

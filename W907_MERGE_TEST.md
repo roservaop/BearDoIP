@@ -1,0 +1,3 @@
+# BEAR V2.4.0 TEST
+Bază originală V2.2; recorder CAN, SMRX, validări DTC păstrate. Date W907 cu filtru VIN/F100, auto-seeding fără suprascriere, filtru software CAN, contor trafic și timp de liniște. Nivelul 2 este strict de verificare / citire. Nu include secrete OEM, resetări SCR, regenerare, codare sau acces EZS. Nu se modifică main.
+Testele hardware KTS 560 și comparația Xentry sunt obligatorii înainte de promovare. Valorile TEST sunt candidate. Recepția J2534 nu garantează silent mode electric. Păstrați versiunea V2.2/R4 funcțională ca rezervă. Fișierele existente din Documents\\BearDoIP sunt păstrate.

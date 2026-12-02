@@ -1,0 +1,52 @@
+{
+  "id": "w907_om654_mrd1_readonly_r2",
+  "title": "W907 OM654 – verificare CDI",
+  "category": "Utilitare",
+  "brand": "Mercedes-Benz",
+  "level": 1,
+  "validated": false,
+  "ecu": "0x7E0/0x7E8",
+  "description": "Citire date DPF brute; fără resetare.",
+  "preconditions": [
+    "Vehicul staționar; contact pus; tensiune stabilă.",
+    "Numai citire. Xentry și ceilalți testeri activi deconectați."
+  ],
+  "steps": [
+    {
+      "type": "read",
+      "did": "0xF100",
+      "optional": false,
+      "expect": "00 22 3F"
+    },
+    {
+      "type": "read",
+      "did": "0x5009",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0x7928",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xC292",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0x9EA0",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xA0BC",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xA0CC",
+      "optional": true
+    }
+  ]
+}

@@ -52,7 +52,7 @@ public static class FeatureCatalog
             Array.Empty<string>()),
 
         // ---------------- NIVEL 2 ----------------
-        new Feature("actuators", "Teste actuatori", "🎛", AccessLevel.Nivel2, false,
+        new Feature("actuators", "Actuatori – verificări", "🎛", AccessLevel.Nivel2, true,
             "Pornire/oprire componente (ventilatoare, pompe, electrovalve, relee) prin UDS 2F și 31.",
             new[]
             {
@@ -61,7 +61,7 @@ public static class FeatureCatalog
                 "Interblocări de siguranță: motor oprit, viteză 0, frână de mână trasă.",
                 "Motorul de proceduri există deja (folosit la resetări) — se reutilizează.",
             }),
-        new Feature("adapt", "Adaptări & învățări", "🔧", AccessLevel.Nivel2, false,
+        new Feature("adapt", "Adaptări – verificări", "🔧", AccessLevel.Nivel2, true,
             "Regenerare DPF, reînvățare clapetă/EGR, coduri injectoare, resetare adaptări cutie, înlocuire baterie.",
             new[]
             {

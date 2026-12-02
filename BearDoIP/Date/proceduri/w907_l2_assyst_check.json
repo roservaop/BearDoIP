@@ -1,0 +1,27 @@
+{
+  "id": "w907_l2_assyst_check",
+  "title": "ASSYST – verificare înainte/după revizie",
+  "category": "Verificări adaptări",
+  "brand": "Mercedes-Benz",
+  "level": 2,
+  "validated": false,
+  "ecu": "0x641/0x5C1",
+  "description": "Confirmă ECU și kilometrajul; resetarea efectivă rămâne în procedura OEM.",
+  "preconditions": [
+    "Vehicul staționar; contact pus; tensiune stabilă.",
+    "Numai citire. Xentry și ceilalți testeri activi deconectați."
+  ],
+  "steps": [
+    {
+      "type": "read",
+      "did": "0xF100",
+      "optional": false,
+      "expect": "00 C8 0D"
+    },
+    {
+      "type": "read",
+      "did": "0x0200",
+      "optional": true
+    }
+  ]
+}

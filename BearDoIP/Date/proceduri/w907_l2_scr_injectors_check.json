@@ -1,0 +1,37 @@
+{
+  "id": "w907_l2_scr_injectors_check",
+  "title": "Dozatoare AdBlue 1 și 2 – verificare",
+  "category": "Verificări actuatori",
+  "brand": "Mercedes-Benz",
+  "level": 2,
+  "validated": false,
+  "ecu": "0x7E4/0x7EC",
+  "description": "Verifică starea prescrisă; nu acționează dozatoarele.",
+  "preconditions": [
+    "Vehicul staționar; contact pus; tensiune stabilă.",
+    "Numai citire. Xentry și ceilalți testeri activi deconectați."
+  ],
+  "steps": [
+    {
+      "type": "read",
+      "did": "0xF100",
+      "optional": false,
+      "expect": "00 1D 30"
+    },
+    {
+      "type": "read",
+      "did": "0x4001",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0x4006",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0x601B",
+      "optional": true
+    }
+  ]
+}

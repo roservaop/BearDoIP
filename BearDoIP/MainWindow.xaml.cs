@@ -128,6 +128,8 @@ public partial class MainWindow : Window
                 "dtc" => new DtcView(_ctx),
                 "live" => new LiveView(_ctx),
                 "service" => new ServiceView(_ctx),
+                "actuators" => new ServiceView(_ctx, "actuators"),
+                "adapt" => new ServiceView(_ctx, "adapt"),
                 "report" => new ReportView(_ctx),
                 "expert" => new ExpertView(_ctx),
                 _ => new PlaceholderView(f),

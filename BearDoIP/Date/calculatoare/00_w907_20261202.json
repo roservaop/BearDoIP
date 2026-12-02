@@ -1,0 +1,26 @@
+{
+  "brand": "Mercedes-Benz",
+  "ecus": {
+    "0x600/0x580": "DCU-LF – ușă șofer",
+    "0x602/0x582": "DCU-RF – ușă pasager",
+    "0x607/0x587": "EZS – contact electronic",
+    "0x609/0x589": "SAM – modul caroserie",
+    "0x611/0x591": "HVAC – climatizare",
+    "0x619/0x599": "TM – modul remorcă",
+    "0x62F/0x5AF": "LRE – electronică volan",
+    "0x637/0x5B7": "ASBM_HU – panou comenzi",
+    "0x638/0x5B8": "MBUX – multimedia",
+    "0x63B/0x5BB": "ZAN – display multimedia",
+    "0x641/0x5C1": "IC – tablou de bord",
+    "0x644/0x5C4": "RFK – cameră marșarier",
+    "0x645/0x5C5": "SRS – airbag",
+    "0x745/0x725": "EPS – servodirecție",
+    "0x746/0x726": "SCM – coloană direcție",
+    "0x79C/0x79D": "DTCO – tahograf",
+    "0x7E0/0x7E8": "CDI – motor (variantă neconfirmată)",
+    "0x7E2/0x7EA": "ESP – stabilitate",
+    "0x7E3/0x7EB": "FSCU – pompă combustibil",
+    "0x7E4/0x7EC": "SCR – AdBlue (variantă neconfirmată)",
+    "0x7E5/0x7ED": "CPC – management propulsie"
+  }
+}

@@ -10,9 +10,11 @@ public partial class ServiceView : UserControl, IFeatureView
 {
     private readonly DiagContext _ctx;
     private CancellationTokenSource? _cts;
+    private readonly string _section;
 
-    public ServiceView(DiagContext ctx)
+    public ServiceView(DiagContext ctx, string section = "service")
     {
+        _section = section;
         InitializeComponent();
         _ctx = ctx;
         _ctx.PropertyChanged += (_, _) => Refresh();
@@ -34,7 +36,8 @@ public partial class ServiceView : UserControl, IFeatureView
         var sel = (ListProc.SelectedItem as ProcedureDef)?.Id;
         var all = ChkAllBrands.IsChecked == true;
         var items = _ctx.Procedures.All
-            .Where(p => p.Level == (int)AccessLevel.Nivel1)
+            .Where(p => _section == "service" ? p.Level == (int)AccessLevel.Nivel1 :
+                p.Level == (int)AccessLevel.Nivel2 && p.Category == (_section == "actuators" ? "Verificări actuatori" : "Verificări adaptări"))
             .Where(p => all || p.Brand == "*" || p.Brand.Equals(_ctx.Profile.Brand, StringComparison.OrdinalIgnoreCase))
             .OrderBy(p => p.Category == "Resetări service" ? 0 : 1).ThenBy(p => p.Category).ThenBy(p => p.Title)
             .ToList();
@@ -43,7 +46,9 @@ public partial class ServiceView : UserControl, IFeatureView
         var resets = items.Count(p => p.Category == "Resetări service");
         TxtCount.Text = $"{items.Count} proceduri · {resets} resetări service" +
                         (_ctx.Procedures.LoadErrors.Count > 0 ? $" · {_ctx.Procedures.LoadErrors.Count} fișiere cu erori" : "");
-        if (resets == 0)
+        if (_section != "service")
+            TxtCount.Text = $"{items.Count} verificări · NUMAI CITIRE. Funcțiile active nu sunt activate.";
+        else if (resets == 0)
             TxtCount.Text += "\nNu există încă resetări validate pentru acest profil — vezi _SABLON_procedura.json.";
     }
 
@@ -102,6 +107,7 @@ public partial class ServiceView : UserControl, IFeatureView
     {
         if (_ctx.Session is not { } s || ListProc.SelectedItem is not ProcedureDef p || _cts != null) return;
 
+        if (p.Problems().Count != 0) return;
         int ecu;
         if (p.Ecu.Equals("ask", StringComparison.OrdinalIgnoreCase))
         {

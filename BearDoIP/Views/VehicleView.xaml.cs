@@ -86,6 +86,17 @@ public partial class VehicleView : UserControl, IFeatureView
                         if (label == null && u.TrySelect(ecu.Address, _ctx.Log))
                             label = VehicleCatalog.DiagnosticName(EcuScanner.ReadText(u, 0xF19E))
                                 ?? VehicleCatalog.DiagnosticName(EcuScanner.ReadText(u, 0xF100));
+                        if (W907Identity.IsKnownVin(_ctx.Vin) && s.Kind == TransportKind.J2534 && !s.Is29)
+                        {
+                            var mapped = _ctx.EcuNames.Lookup(prof.Brand, ecu.Address, _ctx.Vin);
+                            if (mapped != null) label = mapped;
+                            if (ecu.Address is 0x07E007E8 or 0x07E407EC or 0x064105C1)
+                            {
+                                if (u.TrySelect(ecu.Address, _ctx.Log))
+                                    label = W907Identity.ConfirmedName(ecu.Address, u.ReadDidData(0xF100, 800))
+                                        ?? mapped ?? label;
+                            }
+                        }
                         if (label != null) ecu.Name = label;
                         else if (series is ("203" or "209" or "211" or "219") && s.Kind == TransportKind.J2534 && !s.Is29 && string.IsNullOrEmpty(ecu.SystemName)
                             && (ecu.Name.StartsWith("Calculator ") || ecu.Name.EndsWith("(candidat din export CAN)")))

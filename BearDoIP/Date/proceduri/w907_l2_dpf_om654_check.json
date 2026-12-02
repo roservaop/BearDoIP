@@ -1,0 +1,62 @@
+{
+  "id": "w907_l2_dpf_om654_check",
+  "title": "DPF OM654 – verificare înainte/după înlocuire",
+  "category": "Verificări adaptări",
+  "brand": "Mercedes-Benz",
+  "level": 2,
+  "validated": false,
+  "ecu": "0x7E0/0x7E8",
+  "description": "Comparație după reparație și procedura OEM; fără resetare sau regenerare.",
+  "preconditions": [
+    "Vehicul staționar; contact pus; tensiune stabilă.",
+    "Numai citire. Xentry și ceilalți testeri activi deconectați."
+  ],
+  "steps": [
+    {
+      "type": "read",
+      "did": "0xF100",
+      "optional": false,
+      "expect": "00 22 3F"
+    },
+    {
+      "type": "read",
+      "did": "0x5009",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0x7928",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xC292",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0x9EA0",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xA0BC",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xA0CC",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xC479",
+      "optional": true
+    },
+    {
+      "type": "read",
+      "did": "0xC47A",
+      "optional": true
+    }
+  ]
+}
