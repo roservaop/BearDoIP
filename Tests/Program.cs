@@ -130,6 +130,8 @@ var response = client.ReadDtcByStatus();
 Check(response.Positive && DtcCodec.ParseUds(response.Raw).Single() == code, "TCP exchange filters tester, SID and pending response");
 await server;
 
+await BearDoIP.Modules.ScrSimulationTests.Run(Check);
+
 sealed class FilterFailure : IUdsTransport
 {
     public string Name => "Test";

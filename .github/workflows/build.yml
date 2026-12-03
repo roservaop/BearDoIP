@@ -1,7 +1,7 @@
 name: Build Bear DoIP
 on:
   push:
-    branches: [ v2-7-1-scr-manual-check ]
+    branches: [ v2-8-scr-fsm-sim ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -22,14 +22,14 @@ jobs:
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v2.7.1-Windows-x86-TEST
+          name: BearDoIP-v2.8-Windows-x86-TEST
           path: publish/**
 
       - name: Export exact sources
         shell: pwsh
-        run: git archive --format=zip --output=BearDoIP-v2.7.1-surse.zip HEAD
+        run: git archive --format=zip --output=BearDoIP-v2.8-surse.zip HEAD
       - name: Upload sources
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v2.7.1-surse
-          path: BearDoIP-v2.7.1-surse.zip
+          name: BearDoIP-v2.8-surse
+          path: BearDoIP-v2.8-surse.zip

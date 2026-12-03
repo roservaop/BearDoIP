@@ -102,6 +102,14 @@ public partial class ServiceView : UserControl, IFeatureView
         Refresh();
     }
 
+    private void ScrSim_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cts != null) return;
+        var w = new ScrSimulationWindow();
+        if (Window.GetWindow(this) is { } owner) w.Owner = owner;
+        w.ShowDialog();
+    }
+
     private void Evidence_Click(object sender, RoutedEventArgs e)
     {
         if (_cts != null) return;

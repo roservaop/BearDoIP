@@ -21,6 +21,7 @@
                         <Button Content="Deschide folderul" Style="{StaticResource Ghost}" Margin="8,0,0,0"
                                 Click="Folder_Click"/>
                     </StackPanel>
+                    <Button Content="SCR OM654 – 5 pași (SIMULARE)" Margin="0,8,0,0" Click="ScrSim_Click"/>
                     <Button Content="Verifică capturi Xentry – SCR / ASSYST" Margin="0,8,0,0" Click="Evidence_Click"/>
                 </StackPanel>
                 <ListBox x:Name="ListProc" SelectionChanged="ListProc_SelectionChanged"
