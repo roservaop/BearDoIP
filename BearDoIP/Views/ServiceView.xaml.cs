@@ -57,6 +57,7 @@ public partial class ServiceView : UserControl, IFeatureView
         var p = ListProc.SelectedItem as ProcedureDef;
         BtnRun.IsEnabled = _ctx.Session != null && p != null && _cts == null && p.Problems().Count == 0;
         BtnCancel.IsEnabled = _cts != null;
+        BtnMonitor.IsEnabled = _cts == null && p != null && ServiceMonitorCatalog.Find(p.Id) != null;
         ListProc.IsEnabled = _cts == null;
     }
 
@@ -99,6 +100,15 @@ public partial class ServiceView : UserControl, IFeatureView
         WarnBox.Visibility = warn.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TxtWarn.Text = string.Join("\n", warn);
         Refresh();
+    }
+
+    private void Monitor_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cts != null || ListProc.SelectedItem is not ProcedureDef p ||
+            ServiceMonitorCatalog.Find(p.Id) is not { } spec) return;
+        var window = new ServiceMonitorWindow(_ctx, spec);
+        if (Window.GetWindow(this) is { } owner) window.Owner = owner;
+        window.ShowDialog();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();

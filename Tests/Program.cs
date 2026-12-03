@@ -43,6 +43,12 @@ Check(BearDoIP.Transport.Cdc.CdcProtocol.IsReadOnly([0x22,0xF1,0x90]) &&
       !BearDoIP.Transport.Cdc.CdcProtocol.IsReadOnly([0x27,1]) &&
       !BearDoIP.Transport.Cdc.CdcProtocol.IsReadOnly([0x14,0xFF,0xFF,0xFF]), "CDC read-only policy");
 Check(BearDoIP.Transport.Cdc.CdcProtocol.ParseRx("RX 62F19000").SequenceEqual(new byte[] {0x62,0xF1,0x90,0}), "CDC response parsing");
+var monitor = BearDoIP.Modules.ServiceMonitorCatalog.Find("w907_l2_scr_pump_check")!;
+Check(monitor.Ecu == 0x07E407EC && monitor.Variant == "001D30" && monitor.Metrics.Count == 3, "service monitor fixed ECU and variant");
+Check(Math.Abs(monitor.Metrics[0].Decode([0x1B,0x52])!.Value - 6.830078125) < 0.000001, "pressure test scale");
+Check(monitor.Metrics[0].Decode([0xFE,0x00]) == -0.5 && monitor.Metrics[0].Decode([0x01]) == null, "signed pressure and truncated payload");
+Check(BearDoIP.Modules.ServiceMonitorCatalog.Find("unknown") == null, "unknown monitor blocked");
+Check(BearDoIP.Modules.ServiceMonitorCatalog.Find("w907_l2_assyst_check")!.Metrics[0].Decode([0x00,0xA7,0xE7]) == 42983, "IC mileage");
 Check(DtcCodec.ParseUds([0x59,2,0xFF]).Count == 0, "empty valid report");
 Check(!DtcCodec.IsUdsReport([0x59,2,0xFF,1,2,3]), "truncated report");
 Check(!DtcCodec.IsUdsReport([0x59,1,0xFF]), "wrong subfunction");

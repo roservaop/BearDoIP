@@ -79,6 +79,8 @@
                             <Button x:Name="BtnCancel" Content="Oprește" Style="{StaticResource Ghost}"
                                     Margin="8,0,0,0" VerticalAlignment="Bottom" IsEnabled="False" Click="Cancel_Click"/>
                         </StackPanel>
+                        <Button x:Name="BtnMonitor" Content="Monitorizare cu grafic și CSV" Click="Monitor_Click"
+                                HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="False"/>
                     </StackPanel>
                 </ScrollViewer>
                 <TextBox x:Name="TxtOut" Grid.Row="1" Margin="0,14,0,0" IsReadOnly="True" TextWrapping="Wrap"
