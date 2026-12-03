@@ -1,0 +1,8 @@
+# BEAR CDC v1 — STM32H523CET6 (TEST)
+USB device CDC-ACM, line coding 115200 8N1 (USB packet speed independent). ASCII LF-delimited, no assumption about USB packet boundaries. One request at a time; echo the 32-character transaction tag. No unsolicited messages.
+HELLO: BEAR1 <tag> HELLO
+Reply: BEAR1 <tag> HELLO STM32H523 BEAR1 BENCH (simulated) or CAN_RO (only after real ISO-TP validation).
+UDS: BEAR1 <tag> UDS <channel> <bitrate> <idbits> <txhex> <rxhex> <timeout_ms> <payloadhex>
+Reply: BEAR1 <tag> RX <complete UDS hex> or BEAR1 <tag> TIMEOUT or BEAR1 <tag> ERR <reason>
+Channel 1, classical CAN 500000, 11/29 bit physical addressing for initial host. Limits 4095 bytes UDS, 8300 characters, timeout 100..10000 ms. MCU must perform ISO-TP segmentation/reassembly/flow control, matching Rx ID and format, pending response handling, deadline, and independent read-only allowlist. No blind resend. Fail closed on USB disconnect, bus-off, malformed data or timeout. No autonomous vehicle traffic, no security material, no writes. TesterPresent/read requests are active traffic, not listen-only. Future capability negotiation for raw passive capture and channel 2.
+The supplied bench C module answers only synthetic ECU data and never calls FDCAN. It is not a complete CubeIDE project or a vehicle-ready firmware. USB CDC middleware and generated callbacks are board-specific; queue incoming bytes and invoke bear_cdc_feed from a task/main loop, not USB ISR. Emit response bytes reliably with CDC TX busy handling; never drop chunks. Reset the parser at USB session reset. Use legitimate USB VID/PID assigned for your hardware.

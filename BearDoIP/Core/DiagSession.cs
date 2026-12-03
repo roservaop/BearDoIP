@@ -3,7 +3,7 @@ using BearDoIP.Uds;
 
 namespace BearDoIP.Core;
 
-public enum TransportKind { DoIP, J2534 }
+public enum TransportKind { DoIP, J2534, Stm32Cdc }
 
 /// <summary>
 /// One open connection to the vehicle. All bus traffic goes through <see cref="RunAsync{T}"/>,

@@ -1,7 +1,7 @@
 name: Build Bear DoIP
 on:
   push:
-    branches: [ v2-4-w907-can-test ]
+    branches: [ v2-5-stm32-cdc-test ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -22,14 +22,14 @@ jobs:
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v2.4-Windows-x86-TEST
+          name: BearDoIP-v2.5-Windows-x86-TEST
           path: publish/**
 
       - name: Export exact sources
         shell: pwsh
-        run: git archive --format=zip --output=BearDoIP-v2.4-surse.zip HEAD
+        run: git archive --format=zip --output=BearDoIP-v2.5-surse.zip HEAD
       - name: Upload sources
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v2.4-surse
-          path: BearDoIP-v2.4-surse.zip
+          name: BearDoIP-v2.5-surse
+          path: BearDoIP-v2.5-surse.zip

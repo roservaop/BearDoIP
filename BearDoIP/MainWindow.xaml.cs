@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using BearDoIP.Core;
 using BearDoIP.Transport;
 using BearDoIP.Transport.J2534;
+using BearDoIP.Transport.Cdc;
 using BearDoIP.Views;
 
 namespace BearDoIP;
@@ -26,7 +27,7 @@ public partial class MainWindow : Window
         _vbatTimer.Tick += Vbat_Tick;
 
         var ver = typeof(MainWindow).Assembly.GetName().Version;
-        TxtVersion.Text = $"v{ver?.ToString(3)} · DoIP · J2534 · UDS · nivel {(int)FeatureCatalog.ImplementedLevel} activ";
+        TxtVersion.Text = $"v{ver?.ToString(3)} · DoIP · J2534 · CDC TEST · UDS · nivel {(int)FeatureCatalog.ImplementedLevel} activ";
 
         try { DataFiles.EnsureDefaults(); } catch (Exception ex) { Log("Date: " + ex.Message); }
         // Libraries were constructed before the defaults existed on first run → reload once.
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
         foreach (var p in VehicleProfile.All) CmbProfile.Items.Add(p);
         CmbProfile.SelectedIndex = 0;
         LoadJ2534Devices();
+        LoadCdcPorts();
         BuildNav();
         Log($"Date editabile: {DataFiles.Root}");
         Log($"Proceduri: {_ctx.Procedures.All.Count} · definiții OEM coduri: {_ctx.DtcDb.OemCount}");
@@ -156,10 +158,27 @@ public partial class MainWindow : Window
 
     private void Transport_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (PanelDoip == null || PanelJ2534 == null) return; // fires during InitializeComponent
-        var doip = CmbTransport.SelectedIndex == 0;
-        PanelDoip.Visibility = doip ? Visibility.Visible : Visibility.Collapsed;
-        PanelJ2534.Visibility = doip ? Visibility.Collapsed : Visibility.Visible;
+        if (PanelDoip == null || PanelJ2534 == null || PanelCdc == null) return;
+        var mode = CmbTransport.SelectedIndex;
+        PanelDoip.Visibility = mode == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PanelJ2534.Visibility = mode == 1 ? Visibility.Visible : Visibility.Collapsed;
+        PanelCdc.Visibility = mode == 2 ? Visibility.Visible : Visibility.Collapsed;
+        if (mode == 2) LoadCdcPorts();
+    }
+
+    private void RefreshCdc_Click(object sender, RoutedEventArgs e) => LoadCdcPorts();
+    private void LoadCdcPorts()
+    {
+        if (CmbCdc == null) return;
+        try
+        {
+            var previous = CmbCdc.SelectedItem as string;
+            var ports = Stm32CdcTransport.ListPorts();
+            CmbCdc.ItemsSource = ports;
+            CmbCdc.SelectedItem = ports.Contains(previous ?? "") ? previous : null;
+            if (ports.Length == 1) CmbCdc.SelectedIndex = 0;
+        }
+        catch (Exception ex) { Log("USB CDC: " + ex.Message); }
     }
 
     private async void Discover_Click(object sender, RoutedEventArgs e)
@@ -199,6 +218,15 @@ public partial class MainWindow : Window
                 kind = TransportKind.DoIP;
                 _discoveredVin.Remove(ip, out knownVin);
             }
+            else if (CmbTransport.SelectedIndex == 2)
+            {
+                if (CmbCdc.SelectedItem is not string port)
+                { Log("Selectează portul COM al interfeței BEAR STM32."); return; }
+                if (automatic)
+                { Log("USB CDC TEST: selectează explicit profilul CAN 11 sau 29 biți."); return; }
+                t = new Stm32CdcTransport(port, prof.Is29);
+                kind = TransportKind.Stm32Cdc;
+            }
             else
             {
                 if (CmbDevice.SelectedIndex < 0 || CmbDevice.SelectedIndex >= _devices.Count)
@@ -227,7 +255,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { SetConnectedUi(false); Log("Eroare inițializare adaptor: " + ex.Message); return; }
 
-        BtnConnect.IsEnabled = false;
+        BtnConnect.IsEnabled = CmbTransport.IsEnabled = CmbProfile.IsEnabled = PanelCdc.IsEnabled = false;
         SetStatus("Conectare…", "Amber");
         Log($"Conectare: {t.Name} · {prof.Name}");
         var ok = alreadyOpen || await Task.Run(() =>
@@ -238,11 +266,11 @@ public partial class MainWindow : Window
         if (!ok)
         {
             if (t is J2534Transport j && j.LastError.Length > 0) Log(j.LastError);
+            if (t is Stm32CdcTransport cdc) Log("CDC: " + cdc.LastError);
             if (t is J2534Transport) Log("KTS: verifică în DDC (Diagnostic Device Control) că modulul e adăugat și testat, iar ESI[tronic] e închis.");
             Log("Conectare eșuată. Verifică adaptorul, cablul și contactul (KL15).");
             t.Dispose();
-            BtnConnect.IsEnabled = true;
-            SetStatus("Deconectat", "Danger");
+            SetConnectedUi(false);
             return;
         }
 
@@ -254,6 +282,7 @@ public partial class MainWindow : Window
         _ctx.Session = session;
         SetConnectedUi(true);
         Log("Conectat.");
+        if (t is Stm32CdcTransport usb) Log("CDC: " + usb.Name + " — numai citire; firmware experimental.");
         if (t is DoipTransport dt) Log($"DoIP: routing activation OK, gateway 0x{dt.EntityAddr:X4}.");
 
         if (_ctx.Vin.Length == 0)
@@ -370,6 +399,7 @@ public partial class MainWindow : Window
         CmbProfile.IsEnabled = !c;
         PanelDoip.IsEnabled = !c;
         PanelJ2534.IsEnabled = !c;
+        PanelCdc.IsEnabled = !c;
         if (!c) TxtVin.Text = _ctx.Vin.Length == 0 ? "—" : _ctx.Vin;
         (Host.Content as IFeatureView)?.OnShown();
     }

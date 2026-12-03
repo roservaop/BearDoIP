@@ -32,6 +32,17 @@ Check(BearDoIP.Core.W907Identity.IsKnownVin("WDB907633KP068176") &&
 Check(BearDoIP.Core.W907Identity.ConfirmedName(0x07E007E8, [0x00,0x22,0x3F,0x01]) == "CDI – OM654 (MRD1)" &&
     BearDoIP.Core.W907Identity.ConfirmedName(0x07E007E8, [0x02,0x32,0x03]) == "CDI – OM651" &&
     BearDoIP.Core.W907Identity.ConfirmedName(0x07E407EC, [0x00,0x22,0x3F]) == null, "exact ECU variant prefix");
+var cdcPair = BearDoIP.Transport.Cdc.CdcProtocol.Target(0x07E407EC, false);
+Check(cdcPair.Tx == 0x7E4 && cdcPair.Rx == 0x7EC, "CDC paired addresses");
+var cdcObd = BearDoIP.Transport.Cdc.CdcProtocol.Target(0x7E8, false);
+Check(cdcObd.Tx == 0x7E0 && cdcObd.Rx == 0x7E8, "CDC OBD addressing");
+var cdc29 = BearDoIP.Transport.Cdc.CdcProtocol.Target(0x10, true);
+Check(cdc29.Tx == 0x18DA10F1 && cdc29.Rx == 0x18DAF110, "CDC extended addressing");
+Check(BearDoIP.Transport.Cdc.CdcProtocol.IsReadOnly([0x22,0xF1,0x90]) &&
+      BearDoIP.Transport.Cdc.CdcProtocol.IsReadOnly([0x19,2,0xFF]) &&
+      !BearDoIP.Transport.Cdc.CdcProtocol.IsReadOnly([0x27,1]) &&
+      !BearDoIP.Transport.Cdc.CdcProtocol.IsReadOnly([0x14,0xFF,0xFF,0xFF]), "CDC read-only policy");
+Check(BearDoIP.Transport.Cdc.CdcProtocol.ParseRx("RX 62F19000").SequenceEqual(new byte[] {0x62,0xF1,0x90,0}), "CDC response parsing");
 Check(DtcCodec.ParseUds([0x59,2,0xFF]).Count == 0, "empty valid report");
 Check(!DtcCodec.IsUdsReport([0x59,2,0xFF,1,2,3]), "truncated report");
 Check(!DtcCodec.IsUdsReport([0x59,1,0xFF]), "wrong subfunction");

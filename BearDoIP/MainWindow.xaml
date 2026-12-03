@@ -37,6 +37,7 @@
                         <ComboBox x:Name="CmbTransport" Width="160" SelectionChanged="Transport_Changed">
                             <ComboBoxItem Content="DoIP (Ethernet/IP direct)" IsSelected="True"/>
                             <ComboBoxItem Content="J2534 Pass-Thru (CAN)"/>
+                            <ComboBoxItem Content="STM32 USB CDC (TEST)"/>
                         </ComboBox>
                     </StackPanel>
 
@@ -54,6 +55,13 @@
                         <ComboBox x:Name="CmbDevice" Width="270"/>
                     </StackPanel>
 
+                    <StackPanel x:Name="PanelCdc" Margin="0,0,10,0" Visibility="Collapsed">
+                        <TextBlock Text="PORT USB CDC / STM32" Style="{StaticResource Caption}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox x:Name="CmbCdc" Width="100"/>
+                            <Button Content="Refresh" Margin="6,0,0,0" Style="{StaticResource Ghost}" Click="RefreshCdc_Click"/>
+                        </StackPanel>
+                    </StackPanel>
                     <StackPanel Margin="0,0,10,0">
                         <TextBlock Text="PROFIL VEHICUL" Style="{StaticResource Caption}"/>
                         <ComboBox x:Name="CmbProfile" Width="250"/>
