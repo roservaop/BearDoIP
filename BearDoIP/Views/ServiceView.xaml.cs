@@ -142,6 +142,11 @@ public partial class ServiceView : UserControl, IFeatureView
                 p.Writes || !p.Validated ? MessageBoxImage.Warning : MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
+        if (ServiceMonitorCatalog.Find(p.Id) is { Ecu: 0x07E407EC } &&
+            !ScrManualChecklist.Confirm(Window.GetWindow(this), _ctx, p.Id, "Verificare numai citire"))
+            return;
+        if (_ctx.Session != s) return;
+
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         Refresh();

@@ -1,0 +1,2 @@
+# V2.7.1 TEST
+Bază V2.7. Confirmare manuală individuală înainte de verificările SCR (citire UDCM2) și monitorizarea reală cu grafic. Căsuțele sunt nebifate la fiecare deschidere; continuarea este activă numai după confirmarea tuturor. Raport separat în Documents/BearDoIP/rapoarte. Praguri furnizate de operator, nu specificație OEM. Fără comenzi active noi sau deblocare ECU; verificarea F100 rămâne obligatorie. Simularea offline rămâne disponibilă fără confirmări fizice. Nu schimbă celelalte funcții.

@@ -72,7 +72,12 @@ public sealed class ServiceMonitorWindow : Window
         if(!simulated && (session==null || session.Kind!=TransportKind.J2534 || session.Is29 ||
            ctx.Profile.Brand!="Mercedes-Benz" || !W907Identity.IsKnownVin(vin)))
         { status.Text="Necesită KTS/J2534, profil CAN 11 biți și VIN W907 recunoscut. Sau alege simulare."; return; }
-        if(!simulated && MessageBox.Show(this,"Vehicul staționar, tensiune stabilă, ceilalți testeri activi deconectați? Doar citire, fără acționări.", "Confirmare monitorizare",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
+        if(!simulated && spec.Ecu==0x07E407EC)
+        {
+            if(!ScrManualChecklist.Confirm(this,ctx,spec.Id,"Monitorizare numai citire"))return;
+            if(ctx.Session!=session || ctx.Vin!=vin){status.Text="Sesiunea s-a schimbat; confirmă din nou.";return;}
+        }
+        else if(!simulated && MessageBox.Show(this,"Vehicul staționar, tensiune stabilă, ceilalți testeri activi deconectați? Doar citire, fără acționări.", "Confirmare monitorizare",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
         int seconds=duration.SelectedItem is int n?n:30;
         string step=phase.SelectedItem as string ?? "Verificare";
         samples.Clear(); RefreshGraph(); lastFile=null;
