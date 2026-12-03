@@ -102,6 +102,14 @@ public partial class ServiceView : UserControl, IFeatureView
         Refresh();
     }
 
+    private void Evidence_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cts != null) return;
+        var w = new ServiceEvidenceWindow();
+        if (Window.GetWindow(this) is { } owner) w.Owner = owner;
+        w.ShowDialog();
+    }
+
     private void Monitor_Click(object sender, RoutedEventArgs e)
     {
         if (_cts != null || ListProc.SelectedItem is not ProcedureDef p ||
