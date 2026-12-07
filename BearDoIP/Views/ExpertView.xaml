@@ -37,6 +37,7 @@
                     <Button Content="19 02 FF" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
                     <Button Content="01 00" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Quick_Click"/>
                     <Button Content="Salvează trace" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Export_Click"/>
+                    <Button Content="Secvențe UDS / TXT + LIVE…" Margin="0,0,6,0" Click="Sequence_Click"/>
                     <Button Content="Înregistrare CAN (CSV)…" Margin="0,0,6,0" Click="Capture_Click"/>
                     <Button Content="Golește" Style="{StaticResource Ghost}" Click="Clear_Click"/>
                 </WrapPanel>

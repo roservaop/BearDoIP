@@ -141,6 +141,8 @@ Check(BearDoIP.Core.W177Identity.ConfirmedName(w177TestVin,0x07E007E8,[0,0x22,0x
 Check(BearDoIP.Core.W177Identity.Describe(w177TestVin,"B1FBE",0x97) != null &&
     BearDoIP.Core.W177Identity.Describe(w177TestVin,"B1FBE",0x00) == null, "W177 exact DTC subtype");
 
+BearDoIP.Modules.UdsSequenceTests.Run(Check);
+
 sealed class FilterFailure : IUdsTransport
 {
     public string Name => "Test";
