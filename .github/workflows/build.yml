@@ -1,7 +1,7 @@
 name: Build Bear DoIP
 on:
   push:
-    branches: [ v3-0-uds-sequence-test ]
+    branches: [ v3-1-csv-import-test ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -22,14 +22,14 @@ jobs:
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v3.0-Windows-x86-TEST
+          name: BearDoIP-v3.1-Windows-x86-TEST
           path: publish/**
 
       - name: Export exact sources
         shell: pwsh
-        run: git archive --format=zip --output=BearDoIP-v3.0-surse.zip HEAD
+        run: git archive --format=zip --output=BearDoIP-v3.1-surse.zip HEAD
       - name: Upload sources
         uses: actions/upload-artifact@v4
         with:
-          name: BearDoIP-v3.0-surse
-          path: BearDoIP-v3.0-surse.zip
+          name: BearDoIP-v3.1-surse
+          path: BearDoIP-v3.1-surse.zip

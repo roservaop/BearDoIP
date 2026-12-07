@@ -143,6 +143,8 @@ Check(BearDoIP.Core.W177Identity.Describe(w177TestVin,"B1FBE",0x97) != null &&
 
 BearDoIP.Modules.UdsSequenceTests.Run(Check);
 
+BearDoIP.Modules.UdsCsvImportTests.Run(Check);
+
 sealed class FilterFailure : IUdsTransport
 {
     public string Name => "Test";

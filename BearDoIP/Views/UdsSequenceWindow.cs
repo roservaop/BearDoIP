@@ -26,7 +26,7 @@ public sealed class UdsSequenceWindow : Window
     private bool closeRequested;
     public UdsSequenceWindow(DiagContext context)
     {
-        ctx=context;Title="BEAR V3.0 — Editor secvențe UDS + LIVE";Width=1150;Height=830;MinWidth=650;MinHeight=500;
+        ctx=context;Title="BEAR V3.1 — Editor secvențe UDS + LIVE";Width=1150;Height=830;MinWidth=650;MinHeight=500;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Background=new SolidColorBrush(Color.FromRgb(19,38,61));Foreground=Brushes.White;
         var root=new DockPanel{Margin=new Thickness(14)};
@@ -38,7 +38,7 @@ public sealed class UdsSequenceWindow : Window
         ButtonAdd("Duplică",()=>{if(editor.SelectedItem is UdsSequenceStep x)rows.Insert(rows.IndexOf(x)+1,x.Copy());});
         ButtonAdd("Șterge",()=>{if(editor.SelectedItem is UdsSequenceStep x)rows.Remove(x);});
         ButtonAdd("↑",()=>Move(-1));ButtonAdd("↓",()=>Move(1));
-        ButtonAdd("Încarcă TXT",Load);ButtonAdd("Salvează TXT",Save);
+        ButtonAdd("Import CSV CAN / UDS",ImportCsv);ButtonAdd("Încarcă TXT",Load);ButtonAdd("Salvează TXT",Save);
         ButtonAdd("Exemplu W177",()=>{rows.Clear();rows.Add(new(){Address="600/580",Label="DMFL177 F100"});rows.Add(new(){Address="7E0/7E8",Label="Motor F100"});rows.Add(new(){Address="7E0/7E8",Request="22 F1 90",Label="VIN"});});
         head.Children.Add(tools);
         void Col(string title,string field,int width)=>editor.Columns.Add(new DataGridTextColumn{Header=title,Binding=new Binding(field){UpdateSourceTrigger=UpdateSourceTrigger.LostFocus,ValidatesOnExceptions=true},Width=width});
@@ -58,6 +58,19 @@ public sealed class UdsSequenceWindow : Window
     }
     private void Move(int d){Commit();if(editor.SelectedItem is UdsSequenceStep x){int i=rows.IndexOf(x),j=i+d;if(j>=0&&j<rows.Count){rows.Move(i,j);editor.SelectedItem=x;}}}
     private bool Is29=>ctx.Session?.Is29??ctx.Profile.Is29;
+    private void ImportCsv()
+    {
+        Commit();
+        if(Is29){status.Text="Importul CSV V3.1 este limitat la perechi CAN 11-bit.";return;}
+        var dialog=new UdsCsvImportWindow{Owner=this};
+        if(dialog.ShowDialog()!=true)return;
+        var combined=rows.Select(x=>x.Copy()).Concat(dialog.SelectedRows).ToArray();
+        if(rows.Count==1 && rows[0].Label=="" && rows[0].Address=="7E0/7E8" && rows[0].Request=="22 F1 00")
+            combined=dialog.SelectedRows.ToArray();
+        UdsSequenceEngine.Validate(combined,false);
+        rows.Clear();foreach(var r in combined)rows.Add(r);
+        status.Text=$"Adăugate {dialog.SelectedRows.Count} cereri validate din CSV. Nimic nu a fost transmis. Revizuiește și salvează TXT.";
+    }
     private void Load()
     {
         var f=new OpenFileDialog{Filter="Pachet UDS (*.txt)|*.txt"};
