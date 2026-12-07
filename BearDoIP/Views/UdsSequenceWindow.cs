@@ -26,7 +26,7 @@ public sealed class UdsSequenceWindow : Window
     private bool closeRequested;
     public UdsSequenceWindow(DiagContext context)
     {
-        ctx=context;Title="BEAR V3.1 — Editor secvențe UDS + LIVE";Width=1150;Height=830;MinWidth=650;MinHeight=500;
+        ctx=context;Title="BEAR V3.2 — Editor secvențe UDS + LIVE";Width=1150;Height=830;MinWidth=650;MinHeight=500;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Background=new SolidColorBrush(Color.FromRgb(19,38,61));Foreground=Brushes.White;
         var root=new DockPanel{Margin=new Thickness(14)};
@@ -42,7 +42,7 @@ public sealed class UdsSequenceWindow : Window
         ButtonAdd("Exemplu W177",()=>{rows.Clear();rows.Add(new(){Address="600/580",Label="DMFL177 F100"});rows.Add(new(){Address="7E0/7E8",Label="Motor F100"});rows.Add(new(){Address="7E0/7E8",Request="22 F1 90",Label="VIN"});});
         head.Children.Add(tools);
         void Col(string title,string field,int width)=>editor.Columns.Add(new DataGridTextColumn{Header=title,Binding=new Binding(field){UpdateSourceTrigger=UpdateSourceTrigger.LostFocus,ValidatesOnExceptions=true},Width=width});
-        Col("TX/RX sau ECU","Address",125);Col("UDS HEX","Request",180);Col("Delay ms","DelayMs",85);Col("Timeout ms","TimeoutMs",95);Col("Prefix RX","Expected",140);Col("Etichetă","Label",180);
+        Col("TX/RX sau ECU","Address",125);Col("UDS HEX","Request",180);Col("Delay ms","DelayMs",85);Col("Timeout ms","TimeoutMs",95);Col("Prefix RX","Expected",140);Col("Etichetă","Label",180);Col("RX original","OriginalResponse",220);
         editor.ItemsSource=rows;head.Children.Add(editor);
         var bar=new WrapPanel{Margin=new Thickness(0,10,0,6)};bar.Children.Add(new TextBlock{Text="Repetări: ",VerticalAlignment=VerticalAlignment.Center});bar.Children.Add(cycles);bar.Children.Add(stopOnError);bar.Children.Add(start);bar.Children.Add(stop);head.Children.Add(bar);
         head.Children.Add(status);
@@ -62,7 +62,7 @@ public sealed class UdsSequenceWindow : Window
     {
         Commit();
         if(Is29){status.Text="Importul CSV V3.1 este limitat la perechi CAN 11-bit.";return;}
-        var dialog=new UdsCsvImportWindow{Owner=this};
+        var dialog=new UdsCsvImportWindow(ctx){Owner=this};
         if(dialog.ShowDialog()!=true)return;
         var combined=rows.Select(x=>x.Copy()).Concat(dialog.SelectedRows).ToArray();
         if(rows.Count==1 && rows[0].Label=="" && rows[0].Address=="7E0/7E8" && rows[0].Request=="22 F1 00")
@@ -103,7 +103,7 @@ public sealed class UdsSequenceWindow : Window
             Directory.CreateDirectory(DataFiles.Recordings);
             file=System.IO.Path.Combine(DataFiles.Recordings,"uds_sequence_"+DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff")+"_"+Guid.NewGuid().ToString("N")[..8]+".csv");
             using var writer=new StreamWriter(new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.Read),new System.Text.UTF8Encoding(true)){AutoFlush=true};
-            writer.WriteLine("utc,cycle,step,direction,address,hex,status,elapsed_ms,label");
+            writer.WriteLine("utc,cycle,step,direction,address,hex,status,elapsed_ms,label,original_rx,comparison");
             File.WriteAllText(System.IO.Path.ChangeExtension(file,"txt"),UdsSequenceEngine.Serialize(snapshot));
             status.Text="Rulare cu acces exclusiv la adaptor…";
             var result=await session.RunAsync(u=>UdsSequenceEngine.Run(u,snapshot,session.Is29,count,halt,e=>{

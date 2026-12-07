@@ -44,7 +44,11 @@ public static class W177Identity
     public static int Count => Entries.Count;
     public static string? ConfirmedName(string vin,int address,byte[]? f100)
     {
-        if(!IsKnownVin(vin) || !Entries.TryGetValue(address & 0xFFFF,out var entry))return null;
+        return IsKnownVin(vin)?ReferenceName(address,f100):null;
+    }
+    public static string? ReferenceName(int address,byte[]? f100)
+    {
+        if(!Entries.TryGetValue(address & 0xFFFF,out var entry))return null;
         return W907Identity.Matches(f100,entry.Variant)?entry.Name:null;
     }
     private static readonly Dictionary<string,string> Codes = new(StringComparer.OrdinalIgnoreCase)

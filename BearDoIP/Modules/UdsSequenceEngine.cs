@@ -13,14 +13,16 @@ public sealed class UdsSequenceStep
     public int TimeoutMs { get; set; } = 1000;
     public string Expected { get; set; } = "";
     public string Label { get; set; } = "";
-    public UdsSequenceStep Copy()=>new(){Address=Address,Request=Request,DelayMs=DelayMs,TimeoutMs=TimeoutMs,Expected=Expected,Label=Label};
+    public string OriginalResponse {get;set;}="";
+    public UdsSequenceStep Copy()=>new(){Address=Address,Request=Request,DelayMs=DelayMs,TimeoutMs=TimeoutMs,Expected=Expected,Label=Label,OriginalResponse=OriginalResponse};
 }
-public sealed record SequenceItem(int Address,byte[] Request,int DelayMs,int TimeoutMs,byte[] Expected,string Label);
-public sealed record SequenceEvent(string Utc,int Cycle,int Step,string Direction,string Address,string Hex,string Status,long Milliseconds,string Label);
+public sealed record SequenceItem(int Address,byte[] Request,int DelayMs,int TimeoutMs,byte[] Expected,string Label,byte[] Original);
+public sealed record SequenceEvent(string Utc,int Cycle,int Step,string Direction,string Address,string Hex,string Status,long Milliseconds,string Label,string OriginalRx="",string Comparison="");
 public sealed record SequenceResult(int Passed,int Failed,bool Cancelled);
 public static class UdsSequenceEngine
 {
     public const string Header="BEAR-UDS-READ/1";
+    public const string Header2="BEAR-UDS-READ/2";
     public static bool IsReadOnly(byte[] q) => q switch
     {
         [0x22,_,_] => true,
@@ -56,30 +58,33 @@ public static class UdsSequenceEngine
                 target=(tx<<16)|rx;
             }
             var req=HexUtil.Parse(x.Request);var expect=HexUtil.Parse(x.Expected);
+            if(x.OriginalResponse.Length>13000)throw new FormatException("Referință RX prea mare.");
+            var original=HexUtil.Parse(x.OriginalResponse);
+            if(original.Length>4095)throw new FormatException("Referință RX prea mare.");
             if(!IsReadOnly(req))throw new FormatException($"Pas {i+1}: serviciul nu este permis în editorul de citire.");
             if(expect.Length>64 || x.DelayMs<100 || x.DelayMs>10000 || x.TimeoutMs<100 || x.TimeoutMs>5000 ||
                 x.Label.Length>150 || x.Label.Contains('|') || x.Label.Contains('\r') || x.Label.Contains('\n'))
                 throw new FormatException($"Pas {i+1}: parametri în afara limitelor (delay 100–10000, timeout 100–5000 ms).");
-            return new SequenceItem(target,req,x.DelayMs,x.TimeoutMs,expect,x.Label);
+            return new SequenceItem(target,req,x.DelayMs,x.TimeoutMs,expect,x.Label,original);
         }).ToArray();
     }
     public static string Serialize(IEnumerable<UdsSequenceStep> rows)
     {
-        return string.Join("\n",new[]{Header,"# TX/RX | UDS HEX | delay_ms | timeout_ms | prefix RX opțional | etichetă"}
-            .Concat(rows.Select(x=>$"{x.Address.Trim()}|{x.Request.Trim()}|{x.DelayMs.ToString(CultureInfo.InvariantCulture)}|{x.TimeoutMs.ToString(CultureInfo.InvariantCulture)}|{x.Expected.Trim()}|{x.Label.Trim()}")));
+        return string.Join("\n",new[]{Header2,"# TX/RX | UDS HEX | delay_ms | timeout_ms | prefix RX | etichetă | referință RX"}
+            .Concat(rows.Select(x=>$"{x.Address.Trim()}|{x.Request.Trim()}|{x.DelayMs.ToString(CultureInfo.InvariantCulture)}|{x.TimeoutMs.ToString(CultureInfo.InvariantCulture)}|{x.Expected.Trim()}|{x.Label.Trim()}|{x.OriginalResponse.Trim()}")));
     }
     public static List<UdsSequenceStep> Parse(string txt)
     {
         if(txt.Length>100000)throw new FormatException("TXT prea mare.");
         var lines=txt.Split('\n').Select(x=>x.Trim()).Where(x=>x.Length>0&&!x.StartsWith('#')).ToArray();
-        if(lines.Length<2||lines.Length>201||lines[0]!=Header)throw new FormatException("Antet sau număr de mesaje invalid.");
+        if(lines.Length<2||lines.Length>201||(lines[0]!=Header&&lines[0]!=Header2))throw new FormatException("Antet sau număr de mesaje invalid.");
         var rows=new List<UdsSequenceStep>();
         foreach(var line in lines.Skip(1))
         {
             var p=line.Split('|');
-            if(p.Length!=6||!int.TryParse(p[2],NumberStyles.None,CultureInfo.InvariantCulture,out int d)||
+            if(p.Length!=(lines[0]==Header2?7:6)||!int.TryParse(p[2],NumberStyles.None,CultureInfo.InvariantCulture,out int d)||
                 !int.TryParse(p[3],NumberStyles.None,CultureInfo.InvariantCulture,out int t))throw new FormatException("Linie TXT invalidă: "+(rows.Count+1));
-            rows.Add(new(){Address=p[0].Trim(),Request=p[1].Trim(),DelayMs=d,TimeoutMs=t,Expected=p[4].Trim(),Label=p[5].Trim()});
+            rows.Add(new(){Address=p[0].Trim(),Request=p[1].Trim(),DelayMs=d,TimeoutMs=t,Expected=p[4].Trim(),Label=p[5].Trim(),OriginalResponse=p.Length==7?p[6].Trim():""});
         }
         return rows;
     }
@@ -103,7 +108,7 @@ public static class UdsSequenceEngine
             if(ct.IsCancellationRequested)return new(passed,failed,true);
             var s=steps[i];
             string a=is29?$"{s.Address:X2}":$"{s.Address>>16:X3}/{s.Address&0xFFFF:X3}";
-            void Event(string direction,string hex,string status,long ms)=>emit(new(DateTime.UtcNow.ToString("O"),c,i+1,direction,a,hex,status,ms,s.Label));
+            void Event(string direction,string hex,string status,long ms,string comparison="")=>emit(new(DateTime.UtcNow.ToString("O"),c,i+1,direction,a,hex,status,ms,s.Label,direction=="RX"?HexUtil.Of(s.Original):"",comparison));
             if(!uds.TrySelect(s.Address,_=>{}))
             {
                 failed++;Event("ERR","","Selectare ECU nereușită",0);
@@ -117,17 +122,20 @@ public static class UdsSequenceEngine
             var r=uds.Send(s.Request,s.TimeoutMs);
             bool ok=Matches(s.Request,r,s.Expected);
             if(ok)passed++;else failed++;
-            Event("RX",r.ToHex(),ok?"OK":r.Positive?"Răspuns nepotrivit":r.Describe(),sw.ElapsedMilliseconds);
+            Event("RX",r.ToHex(),ok?"OK":r.Positive?"Răspuns nepotrivit":r.Describe(),sw.ElapsedMilliseconds,
+                Compare(s.Original,r,ok));
             if(ct.IsCancellationRequested)return new(passed,failed,true);
             if(!ok&&stopOnError)return new(passed,failed,false);
             if(ct.WaitHandle.WaitOne(s.DelayMs))return new(passed,failed,true);
         }
         return new(passed,failed,false);
     }
+    public static string Compare(byte[] original,UdsResponse response,bool valid)=>
+        original.Length==0?"Fără referință":!valid?"Răspuns nevalid":original.SequenceEqual(response.Raw)?"Identic":"Diferit (poate fi valoare dinamică)";
     public static string Csv(SequenceEvent e)
     {
         static string Q(string s)=>"\""+s.Replace("\"","\"\"")+"\"";
-        return string.Join(",",Q(e.Utc),e.Cycle,e.Step,Q(e.Direction),Q(e.Address),Q(e.Hex),Q(e.Status),e.Milliseconds,Q(e.Label));
+        return string.Join(",",Q(e.Utc),e.Cycle,e.Step,Q(e.Direction),Q(e.Address),Q(e.Hex),Q(e.Status),e.Milliseconds,Q(e.Label),Q(e.OriginalRx),Q(e.Comparison));
     }
 }
 public static class UdsSequenceTests

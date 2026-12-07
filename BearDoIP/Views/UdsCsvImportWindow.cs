@@ -3,54 +3,100 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using BearDoIP.Modules;
+using BearDoIP.Core;
+using BearDoIP.Uds;
 
 namespace BearDoIP.Views;
 
 public sealed class UdsCsvImportWindow:Window
 {
-    private readonly TextBox address=new(){Text="600/580",Width=130};
+    private readonly DiagContext ctx;
+    private readonly TextBox address=new(){Text="600/580",Width=110};
     private readonly TextBlock status=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)};
     private readonly DataGrid grid=new(){AutoGenerateColumns=true,IsReadOnly=true,CanUserAddRows=false,SelectionMode=DataGridSelectionMode.Extended};
-    private readonly Button load=new(){Content="Alege CSV și analizează"},add=new(){Content="Adaugă rândurile selectate",IsEnabled=false},all=new(){Content="Selectează primele 200",IsEnabled=false};
-    private CancellationTokenSource? active;
+    private readonly ListBox ecus=new(){SelectionMode=SelectionMode.Extended,Height=125,DisplayMemberPath="Display"};
+    private readonly ComboBox profile=new(){ItemsSource=new[]{"Auto (VIN din CSV)","W177 A180","W907 Sprinter","W213 / Mercedes generic","W211 / W219","W203 / W209","Altele / generic"},SelectedIndex=0,Width=200};
+    private readonly Button load=new(){Content="Detectează ECU din CSV"},manual=new(){Content="Import manual TX/RX"},add=new(){Content="Adaugă rândurile selectate",IsEnabled=false},all=new(){Content="Selectează primele 200",IsEnabled=false};
+    private CancellationTokenSource? active;private bool closeRequested;
+    private UdsCsvImport.AutoResult? result;private string file="";
+    private sealed record EcuOption(string Address,string Display,string Name);
     public List<UdsSequenceStep> SelectedRows{get;}=new();
-    public UdsCsvImportWindow()
+    public UdsCsvImportWindow(DiagContext context)
     {
-        Title="BEAR V3.1 — Import CSV / ISO-TP (offline)";Width=1150;Height=690;MinWidth=650;MinHeight=400;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        ctx=context;Title="BEAR V3.2 — CSV / ECU / ISO-TP (offline)";Width=1200;Height=800;MinWidth=650;MinHeight=450;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var root=new DockPanel{Margin=new Thickness(14)};
         var head=new StackPanel();DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);
-        head.Children.Add(new TextBlock{Text="Alege perechea fizică TX/RX, de exemplu 600/580 sau 7E0/7E8. Numai citirile cu răspuns pozitiv corelat pot fi transferate. Comenzile nepermise și răspunsurile incomplete sunt contabilizate, nu transformate în secvențe.",TextWrapping=TextWrapping.Wrap});
+        head.Children.Add(new TextBlock{Text="Detectare candidată din schimburi de citire corelate. Selectează unul sau mai multe ECU. Profilul ales este referință, nu confirmare a identității vehiculului. Numai citirile validate sunt transferate.",TextWrapping=TextWrapping.Wrap});
         var bar=new WrapPanel{Margin=new Thickness(0,10,0,4)};
-        bar.Children.Add(new TextBlock{Text="TX/RX: ",VerticalAlignment=VerticalAlignment.Center});bar.Children.Add(address);bar.Children.Add(load);bar.Children.Add(all);bar.Children.Add(add);head.Children.Add(bar);head.Children.Add(status);
+        bar.Children.Add(profile);bar.Children.Add(load);bar.Children.Add(new TextBlock{Text="TX/RX: ",VerticalAlignment=VerticalAlignment.Center});bar.Children.Add(address);bar.Children.Add(manual);head.Children.Add(bar);
+        head.Children.Add(ecus);head.Children.Add(status);
+        var actions=new WrapPanel();actions.Children.Add(all);actions.Children.Add(add);head.Children.Add(actions);
         root.Children.Add(grid);Content=root;
-        load.Click+=Load;all.Click+=(_,_)=>{grid.UnselectAll();foreach(var x in grid.Items.Cast<ImportedRead>().Take(200))grid.SelectedItems.Add(x);};
+        load.Click+=async(_,_)=>await Load(true);manual.Click+=async(_,_)=>await Load(false);
+        profile.SelectionChanged+=(_,_)=>{if(active==null&&result!=null)Populate();};
+        ecus.SelectionChanged+=(_,_)=>Filter();
+        all.Click+=(_,_)=>{grid.UnselectAll();foreach(var x in grid.Items.Cast<ImportedRead>().Take(200))grid.SelectedItems.Add(x);};
         grid.SelectionChanged+=(_,_)=>add.IsEnabled=active==null&&grid.SelectedItems.Count>0&&grid.SelectedItems.Count<=200;
         add.Click+=(_,_)=>{
             if(active!=null)return;
-            var selected=grid.SelectedItems.Cast<ImportedRead>().OrderBy(x=>x.TimeMs).ToArray();
+            var selected=grid.SelectedItems.Cast<ImportedRead>().ToArray();
             if(selected.Length is <1 or >200)return;
-            try{var rows=selected.Select(x=>x.ToStep()).ToArray();UdsSequenceEngine.Validate(rows,false);SelectedRows.AddRange(rows);DialogResult=true;}
+            try{var rows=UdsCsvImport.ToChronologicalSteps(selected);UdsSequenceEngine.Validate(rows,false);SelectedRows.AddRange(rows);DialogResult=true;}
             catch(Exception ex){status.Text=ex.Message;}
         };
-        Closing+=(_,e)=>{if(active!=null){active.Cancel();e.Cancel=true;status.Text="Anulare import…";}};
+        Closing+=(_,e)=>{if(active!=null){active.Cancel();e.Cancel=true;closeRequested=true;}};
     }
-    private async void Load(object sender,RoutedEventArgs e)
+    private string Name(UdsCsvImport.PairEvidence p)
+    {
+        int addr=HexUtil.ParseAddr(p.Address);byte[]? id=p.F100.Length==6?Convert.FromHexString(p.F100):null;
+        string? name=profile.SelectedIndex switch
+        {
+            1=>W177Identity.ReferenceName(addr,id),
+            2=>W907Identity.ConfirmedName(addr,id)??ctx.EcuNames.Lookup("Mercedes-Benz",addr,W907Identity.IsKnownVin(p.Vin)?p.Vin:""),
+            4=>MercedesCanReference.Lookup(VehicleProfile.Mercedes211219.Id,addr),
+            5=>MercedesCanReference.Lookup(VehicleProfile.Mercedes203209.Id,addr),
+            0=>p.Name.StartsWith("ECU ")?(W907Identity.IsKnownVin(p.Vin)?ctx.EcuNames.Lookup("Mercedes-Benz",addr,p.Vin):null):p.Name,
+            _=>null
+        };
+        return name==null?"ECU "+p.Address:name+(profile.SelectedIndex==0?"":" (referință profil)");
+    }
+    private void Populate()
+    {
+        if(result==null)return;
+        ecus.ItemsSource=result.Pairs.Select(p=>new EcuOption(p.Address,$"{p.Address} · {Name(p)} · F100 {p.F100} · {p.Count} citiri",Name(p))).ToList();
+        ecus.SelectAll();Filter();
+    }
+    private void Filter()
+    {
+        if(result==null)return;
+        var selected=ecus.SelectedItems.Cast<EcuOption>().ToDictionary(x=>x.Address,x=>x.Name);
+        var list=result.Reads.Where(x=>selected.ContainsKey(x.Address)).Select(x=>x with{Ecu=selected[x.Address]}).OrderBy(x=>x.SourceTimeUs).ToList();
+        grid.ItemsSource=list;all.IsEnabled=active==null&&list.Count>0;
+        status.Text=$"{result.Lines:N0} linii · {result.Pairs.Count} perechi candidate · {list.Count:N0} citiri afișate · {result.Ambiguous} ambiguități · {result.Invalid} linii invalide"+(result.Truncated?" · limită import atinsă":"")+" · selectează maximum 200 mesaje.";
+    }
+    private async Task Load(bool automatic)
     {
         if(active!=null)return;
-        var f=new OpenFileDialog{Filter="CSV BEAR (*.csv)|*.csv"};
+        var f=new OpenFileDialog{Filter="CSV BEAR (*.csv)|*.csv",FileName=file};
         if(f.ShowDialog(this)!=true)return;
+        file=f.FileName;
         using var cts=new CancellationTokenSource();active=cts;
-        string pair=address.Text;address.IsEnabled=load.IsEnabled=all.IsEnabled=add.IsEnabled=false;grid.ItemsSource=null;
-        status.Text="Analiză offline; fără conexiune la vehicul…";
+        string pair=address.Text;address.IsEnabled=load.IsEnabled=manual.IsEnabled=profile.IsEnabled=ecus.IsEnabled=all.IsEnabled=add.IsEnabled=false;result=null;ecus.ItemsSource=null;grid.ItemsSource=null;
+        status.Text="Analiză offline; fără transmisie…";
         try
         {
-            var r=await Task.Run(()=>UdsCsvImport.Read(f.FileName,pair,cts.Token),cts.Token);
-            grid.ItemsSource=r.Reads;
-            status.Text=$"{r.Format} · linii {r.Lines:N0} · cadre/evenimente filtrate {r.Filtered:N0} · citiri confirmate {r.Completed:N0} · excluse {r.Excluded:N0} · fără pereche validă {r.Unmatched:N0} · invalide {r.Invalid:N0}"+(r.Truncated?" · limită import atinsă":"")+" · selectează maximum 200 rânduri.";
-            all.IsEnabled=r.Reads.Count>0;
+            if(automatic)result=await Task.Run(()=>UdsCsvImport.Discover(file,cts.Token),cts.Token);
+            else
+            {
+                var r=await Task.Run(()=>UdsCsvImport.Read(file,pair,cts.Token),cts.Token);
+                var p=r.Reads.FirstOrDefault();
+                var id=r.Reads.Where(x=>x.Request=="22 F1 00").Select(x=>HexUtil.Parse(x.Response)).FirstOrDefault(x=>x.Length>=6);
+                result=new UdsCsvImport.AutoResult(p==null?new():new(){new(p.Address,r.Reads.Count,id==null?"":Convert.ToHexString(id.AsSpan(3,3)),"","ECU "+p.Address)},r.Reads,r.Lines,0,r.Invalid,r.Truncated);
+            }
+            Populate();
         }
         catch(OperationCanceledException){status.Text="Import anulat.";}
         catch(Exception ex){status.Text="Eroare import: "+ex.Message;}
-        finally{active=null;address.IsEnabled=load.IsEnabled=true;add.IsEnabled=grid.SelectedItems.Count is >0 and <=200;}
+        finally{active=null;address.IsEnabled=load.IsEnabled=manual.IsEnabled=profile.IsEnabled=ecus.IsEnabled=true;all.IsEnabled=grid.Items.Count>0;add.IsEnabled=grid.SelectedItems.Count is >0 and <=200;if(closeRequested)Close();}
     }
 }
