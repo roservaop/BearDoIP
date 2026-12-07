@@ -25,9 +25,10 @@ public sealed class UdsSequenceWindow : Window
     private readonly WrapPanel tools=new();
     private CancellationTokenSource? cancel;
     private bool closeRequested;
+    private readonly LiveReadGraph graph=new();
     public UdsSequenceWindow(DiagContext context)
     {
-        ctx=context;Title="BEAR V3.3 — Editor secvențe UDS + LIVE";Width=Math.Min(1150,SystemParameters.WorkArea.Width);Height=Math.Min(780,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=390;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
+        ctx=context;Title="BEAR V3.4 — Editor secvențe UDS + LIVE";Width=Math.Min(1150,SystemParameters.WorkArea.Width);Height=Math.Min(780,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=390;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Background=new SolidColorBrush(Color.FromRgb(19,38,61));Foreground=Brushes.White;
         var root=new DockPanel{Margin=new Thickness(10)};
@@ -56,6 +57,10 @@ public sealed class UdsSequenceWindow : Window
         var upper=new DockPanel();var label=new TextBlock{Text="1. Pachet pregătit"};DockPanel.SetDock(label,Dock.Top);upper.Children.Add(label);upper.Children.Add(editor);body.Children.Add(upper);
         var split=new GridSplitter{Height=6,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,ResizeDirection=GridResizeDirection.Rows};Grid.SetRow(split,1);body.Children.Add(split);
         var lower=new DockPanel();var liveLabel=new TextBlock{Text="2. LIVE TX/RX — comparație răspuns"};DockPanel.SetDock(liveLabel,Dock.Top);lower.Children.Add(liveLabel);
+        var graphToggle=new CheckBox{Content="Grafic LIVE (octet de date brut)",Margin=new Thickness(0,3,0,3)};
+        DockPanel.SetDock(graphToggle,Dock.Top);lower.Children.Add(graphToggle);
+        graph.Visibility=Visibility.Collapsed;DockPanel.SetDock(graph,Dock.Bottom);lower.Children.Add(graph);
+        graphToggle.Checked+=(_,_)=>graph.Visibility=Visibility.Visible;graphToggle.Unchecked+=(_,_)=>graph.Visibility=Visibility.Collapsed;
         live.ItemsSource=events;lower.Children.Add(live);Grid.SetRow(lower,2);body.Children.Add(lower);root.Children.Add(body);Content=root;
         rows.CollectionChanged+=(_,_)=>packetCount.Text=$"{rows.Count} / 200 cereri în pachet";start.Click+=Run;stop.Click+=(_,_)=>cancel?.Cancel();
         Closing+=(_,e)=>{if(cancel!=null){e.Cancel=true;closeRequested=true;cancel.Cancel();}};
@@ -105,7 +110,7 @@ public sealed class UdsSequenceWindow : Window
         catch(Exception ex){status.Text=ex.Message;return;}
         if(MessageBox.Show(this,$"Trimit {snapshot.Length*count} cereri de citire. Vehicul staționar, alimentare stabilă, ceilalți testeri activi deconectați?", "Confirmare",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         if(ctx.Session!=session)return;
-        using var cts=new CancellationTokenSource();cancel=cts;editor.IsEnabled=tools.IsEnabled=cycles.IsEnabled=stopOnError.IsEnabled=start.IsEnabled=false;stop.IsEnabled=true;events.Clear();
+        using var cts=new CancellationTokenSource();cancel=cts;editor.IsEnabled=tools.IsEnabled=cycles.IsEnabled=stopOnError.IsEnabled=start.IsEnabled=false;stop.IsEnabled=true;events.Clear();graph.Reset(snapshot.Length);
         string file="";
         try
         {
@@ -117,7 +122,7 @@ public sealed class UdsSequenceWindow : Window
             status.Text="Rulare cu acces exclusiv la adaptor…";
             var result=await session.RunAsync(u=>UdsSequenceEngine.Run(u,snapshot,session.Is29,count,halt,e=>{
                 writer.WriteLine(UdsSequenceEngine.Csv(e));
-                Dispatcher.Invoke(()=>{events.Add(e);live.ScrollIntoView(e);});
+                Dispatcher.Invoke(()=>{events.Add(e);live.ScrollIntoView(e);graph.Accept(e);});
             },cts.Token),cts.Token);
             status.Text=$"{(result.Cancelled?"Oprit":result.Failed>0?"Încheiat cu erori":"Finalizat")} · OK {result.Passed}, erori {result.Failed} · {file}";
         }

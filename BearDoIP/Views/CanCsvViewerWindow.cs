@@ -16,6 +16,7 @@ public sealed class CanCsvViewerWindow:Window
     private readonly Button open=new(){Content="Încarcă CSV CAN complet"},apply=new(){Content="Aplică filtru",IsEnabled=false},reset=new(){Content="Arată toate cadrele",IsEnabled=false};
     private readonly Button prev=new(){Content="Pagina anterioară",IsEnabled=false},next=new(){Content="Pagina următoare",IsEnabled=false},close=new(){Content="Închide / Anulează"};
     private CanCsvData? data;
+    private readonly Button overview=new(){Content="Evenimente UDS OE (offline)",IsEnabled=false};
     private List<CanCsvFrame> filtered=new();
     private const int PageSize=5000;
     private int page;
@@ -23,7 +24,7 @@ public sealed class CanCsvViewerWindow:Window
     private bool closeRequested;
     public CanCsvViewerWindow(string initialFile="")
     {
-        Title="BEAR V3.3 — Analizator CSV CAN complet (offline)";
+        Title="BEAR V3.4 — Analizator CSV CAN complet (offline)";
         Width=Math.Min(1180,SystemParameters.WorkArea.Width);Height=Math.Min(760,SystemParameters.WorkArea.Height);
         MinWidth=560;MinHeight=350;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -34,9 +35,12 @@ public sealed class CanCsvViewerWindow:Window
         var header=new StackPanel();DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
         header.Children.Add(new TextBlock{Text="Vizualizare integrală a capturii — 11/29 biți, fără conexiune la vehicul. Nu transmite cadre.",TextWrapping=TextWrapping.Wrap});
         var tools=new WrapPanel{Margin=new Thickness(0,8,0,8)};
-        tools.Children.Add(open);tools.Children.Add(new TextBlock{Text="ID CAN: ",VerticalAlignment=VerticalAlignment.Center});tools.Children.Add(ids);tools.Children.Add(width);tools.Children.Add(apply);tools.Children.Add(reset);header.Children.Add(tools);
+        tools.Children.Add(open);tools.Children.Add(new TextBlock{Text="ID CAN: ",VerticalAlignment=VerticalAlignment.Center});tools.Children.Add(ids);tools.Children.Add(width);tools.Children.Add(apply);tools.Children.Add(reset);tools.Children.Add(overview);header.Children.Add(tools);
         root.Children.Add(grid);Content=root;
         open.Click+=async(_,_)=>{var f=new OpenFileDialog{Filter="CSV CAN BEAR (*.csv)|*.csv"};if(f.ShowDialog(this)==true)await Load(f.FileName);};
+        overview.Click+=(_,_)=>{
+            if(data!=null)new OeEventWindow(data){Owner=this}.ShowDialog();
+        };
         apply.Click+=(_,_)=>Apply();
         reset.Click+=(_,_)=>{ids.Text="";width.SelectedIndex=0;Apply();};
         prev.Click+=(_,_)=>{if(page>0){page--;ShowPage();}};
@@ -49,7 +53,7 @@ public sealed class CanCsvViewerWindow:Window
     {
         if(active!=null)return;
         using var cts=new CancellationTokenSource();active=cts;
-        open.IsEnabled=apply.IsEnabled=reset.IsEnabled=prev.IsEnabled=next.IsEnabled=false;
+        open.IsEnabled=apply.IsEnabled=reset.IsEnabled=prev.IsEnabled=next.IsEnabled=overview.IsEnabled=false;
         status.Text="Se citește captura offline…";
         try
         {
@@ -60,7 +64,7 @@ public sealed class CanCsvViewerWindow:Window
         catch(Exception ex){status.Text="Eroare: "+ex.Message;}
         finally
         {
-            active=null;open.IsEnabled=true;apply.IsEnabled=reset.IsEnabled=data!=null;
+            active=null;open.IsEnabled=true;apply.IsEnabled=reset.IsEnabled=overview.IsEnabled=data!=null;
             prev.IsEnabled=page>0;next.IsEnabled=(page+1)*PageSize<filtered.Count;
             if(closeRequested)Close();
         }

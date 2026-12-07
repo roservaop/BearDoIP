@@ -1,0 +1,2 @@
+# V3.4 TEST
+V3.3 + Expert > Analizator CSV CAN complet > Evenimente UDS OE (offline). Pereche explicită, afișare cronologică a tipului de serviciu și rezultatului observat pentru cadre single-frame 11-bit. Nu identifică actuatorul fizic și nu transmite. Editor secvențe: Grafic LIVE opțional, selectare pas și octet din răspuns 62, valoare brută 0–255, min/max/număr eșantioane. Datele UDS sunt salvate în CSV existent. Pentru eșantioane repetate selectează repetări. Fără comenzi active noi sau redare CSV. Teste sintetice; hardware și UI nevalidate.

@@ -147,6 +147,8 @@ BearDoIP.Modules.UdsCsvImportTests.Run(Check);
 
 BearDoIP.Modules.CanCsvViewerTests.Run(Check);
 
+BearDoIP.Modules.OeEventTests.Run(Check);
+
 sealed class FilterFailure : IUdsTransport
 {
     public string Name => "Test";
