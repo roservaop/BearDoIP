@@ -11,19 +11,21 @@ namespace BearDoIP.Views;
 public sealed class UdsCsvImportWindow:Window
 {
     private readonly DiagContext ctx;
+    private readonly int capacity;
+    private readonly Button addAll=new(){Content="Adaugă toate citirile afișate",MinHeight=36,FontWeight=FontWeights.Bold,IsEnabled=false};
     private readonly TextBox address=new(){Text="600/580",Width=110};
     private readonly TextBlock status=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)};
     private readonly DataGrid grid=new(){AutoGenerateColumns=true,IsReadOnly=true,CanUserAddRows=false,SelectionMode=DataGridSelectionMode.Extended};
     private readonly ListBox ecus=new(){SelectionMode=SelectionMode.Extended,Height=125,DisplayMemberPath="Display"};
     private readonly ComboBox profile=new(){ItemsSource=new[]{"Auto (VIN din CSV)","W177 A180","W907 Sprinter","W213 / Mercedes generic","W211 / W219","W203 / W209","Altele / generic"},SelectedIndex=0,Width=200};
-    private readonly Button load=new(){Content="Detectează ECU din CSV"},manual=new(){Content="Import manual TX/RX"},add=new(){Content="Adaugă în pachet și revino",MinHeight=36,FontWeight=FontWeights.Bold,IsEnabled=false},all=new(){Content="Selectează max. 200 citiri",IsEnabled=false};
+    private readonly Button load=new(){Content="Detectează ECU din CSV"},manual=new(){Content="Import manual TX/RX"},add=new(){Content="Adaugă doar selecția",MinHeight=36,FontWeight=FontWeights.Bold,IsEnabled=false},all=new(){Content="Selectează max. 200 citiri",IsEnabled=false};
     private CancellationTokenSource? active;private bool closeRequested;
     private UdsCsvImport.AutoResult? result;private string file="";
     private sealed record EcuOption(string Address,string Display,string Name);
     public List<UdsSequenceStep> SelectedRows{get;}=new();
-    public UdsCsvImportWindow(DiagContext context)
+    public UdsCsvImportWindow(DiagContext context,int remaining=200)
     {
-        ctx=context;Title="BEAR V3.2.1 — Import CSV (pasul 1 din 2)";Width=Math.Min(1200,SystemParameters.WorkArea.Width);Height=Math.Min(750,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=380;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        ctx=context;capacity=Math.Clamp(remaining,1,200);Title="BEAR V3.2.2 — Import CSV (pasul 1 din 2)";Width=Math.Min(1200,SystemParameters.WorkArea.Width);Height=Math.Min(750,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=380;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var root=new DockPanel{Margin=new Thickness(10)};
         var footer=new StackPanel();DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var head=new StackPanel();DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);
@@ -31,21 +33,28 @@ public sealed class UdsCsvImportWindow:Window
         var bar=new WrapPanel{Margin=new Thickness(0,10,0,4)};
         bar.Children.Add(profile);bar.Children.Add(load);bar.Children.Add(new TextBlock{Text="TX/RX: ",VerticalAlignment=VerticalAlignment.Center});bar.Children.Add(address);bar.Children.Add(manual);head.Children.Add(bar);
         head.Children.Add(ecus);
-        var actions=new WrapPanel();actions.Children.Add(add);actions.Children.Add(all);var exit=new Button{Content="Închide / Anulează",MinHeight=36};exit.Click+=(_,_)=>Close();actions.Children.Add(exit);footer.Children.Add(actions);
+        var actions=new WrapPanel();actions.Children.Add(addAll);actions.Children.Add(add);actions.Children.Add(all);var exit=new Button{Content="Închide / Anulează",MinHeight=36};exit.Click+=(_,_)=>Close();actions.Children.Add(exit);footer.Children.Add(actions);
         var selection=new TextBlock{Text="Selectează cererile; importul nu transmite.",TextWrapping=TextWrapping.Wrap};footer.Children.Add(selection);footer.Children.Add(new ScrollViewer{Content=status,MaxHeight=58,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         root.Children.Add(grid);Content=root;
         load.Click+=async(_,_)=>await Load(true);manual.Click+=async(_,_)=>await Load(false);
         profile.SelectionChanged+=(_,_)=>{if(active==null&&result!=null)Populate();};
         ecus.SelectionChanged+=(_,_)=>Filter();
-        all.Click+=(_,_)=>{grid.UnselectAll();foreach(var x in grid.Items.Cast<ImportedRead>().Take(200))grid.SelectedItems.Add(x);};
-        grid.SelectionChanged+=(_,_)=>{add.IsEnabled=active==null&&grid.SelectedItems.Count>0&&grid.SelectedItems.Count<=200;selection.Text=$"Selectate {grid.SelectedItems.Count} din {grid.Items.Count} citiri. După adăugare revii la TRIMITE PACHET.";};
-        add.Click+=(_,_)=>{
-            if(active!=null)return;
-            var selected=grid.SelectedItems.Cast<ImportedRead>().ToArray();
-            if(selected.Length is <1 or >200)return;
-            try{var rows=UdsCsvImport.ToChronologicalSteps(selected);UdsSequenceEngine.Validate(rows,false);SelectedRows.AddRange(rows);DialogResult=true;}
+        all.Content=$"Selectează max. {capacity}";
+        all.Click+=(_,_)=>{grid.UnselectAll();foreach(var x in grid.Items.Cast<ImportedRead>().Take(capacity))grid.SelectedItems.Add(x);};
+        grid.SelectionChanged+=(_,_)=>{add.IsEnabled=active==null&&grid.SelectedItems.Count>0&&grid.SelectedItems.Count<=capacity;selection.Text=$"Selectate {grid.SelectedItems.Count} din {grid.Items.Count} citiri. După adăugare revii la TRIMITE PACHET.";};
+        void Transfer(ImportedRead[] selected)
+        {
+            if(active!=null||selected.Length<1)return;
+            if(selected.Length>capacity)
+            {
+                status.Text=$"Sunt {selected.Length} citiri și {capacity} locuri libere. Selectează un grup de maximum {capacity}; nu se taie automat captura.";
+                return;
+            }
+            try{var prepared=UdsCsvImport.ToChronologicalSteps(selected);UdsSequenceEngine.Validate(prepared,false);SelectedRows.Clear();SelectedRows.AddRange(prepared);DialogResult=true;}
             catch(Exception ex){status.Text=ex.Message;}
-        };
+        }
+        add.Click+=(_,_)=>Transfer(grid.SelectedItems.Cast<ImportedRead>().ToArray());
+        addAll.Click+=(_,_)=>Transfer(grid.Items.Cast<ImportedRead>().ToArray());
         Closing+=(_,e)=>{if(active!=null){active.Cancel();e.Cancel=true;closeRequested=true;}};
     }
     private string Name(UdsCsvImport.PairEvidence p)
@@ -73,8 +82,8 @@ public sealed class UdsCsvImportWindow:Window
         if(result==null)return;
         var selected=ecus.SelectedItems.Cast<EcuOption>().ToDictionary(x=>x.Address,x=>x.Name);
         var list=result.Reads.Where(x=>selected.ContainsKey(x.Address)).Select(x=>x with{Ecu=selected[x.Address]}).OrderBy(x=>x.SourceTimeUs).ToList();
-        grid.ItemsSource=list;all.IsEnabled=active==null&&list.Count>0;
-        status.Text=$"{result.Lines:N0} linii · {result.Pairs.Count} perechi candidate · {list.Count:N0} citiri afișate · {result.Ambiguous} ambiguități · {result.Invalid} linii invalide"+(result.Truncated?" · limită import atinsă":"")+" · selectează maximum 200 mesaje.";
+        grid.ItemsSource=list;all.IsEnabled=active==null&&list.Count>0;addAll.IsEnabled=active==null&&list.Count>0;
+        status.Text=$"{result.Lines:N0} linii · {result.Pairs.Count} perechi candidate · {list.Count:N0} citiri afișate · {result.Ambiguous} ambiguități · {result.Invalid} linii invalide"+(result.Truncated?" · limită import atinsă":"")+$" · {capacity} locuri libere. Adaugă toate dacă încap sau selectează un grup.";
     }
     private async Task Load(bool automatic)
     {
@@ -83,7 +92,7 @@ public sealed class UdsCsvImportWindow:Window
         if(f.ShowDialog(this)!=true)return;
         file=f.FileName;
         using var cts=new CancellationTokenSource();active=cts;
-        string pair=address.Text;address.IsEnabled=load.IsEnabled=manual.IsEnabled=profile.IsEnabled=ecus.IsEnabled=all.IsEnabled=add.IsEnabled=false;result=null;ecus.ItemsSource=null;grid.ItemsSource=null;
+        string pair=address.Text;address.IsEnabled=load.IsEnabled=manual.IsEnabled=profile.IsEnabled=ecus.IsEnabled=all.IsEnabled=add.IsEnabled=addAll.IsEnabled=false;result=null;ecus.ItemsSource=null;grid.ItemsSource=null;
         status.Text="Analiză offline; fără transmisie…";
         try
         {
@@ -99,6 +108,6 @@ public sealed class UdsCsvImportWindow:Window
         }
         catch(OperationCanceledException){status.Text="Import anulat.";}
         catch(Exception ex){status.Text="Eroare import: "+ex.Message;}
-        finally{active=null;address.IsEnabled=load.IsEnabled=manual.IsEnabled=profile.IsEnabled=ecus.IsEnabled=true;all.IsEnabled=grid.Items.Count>0;add.IsEnabled=grid.SelectedItems.Count is >0 and <=200;if(closeRequested)Close();}
+        finally{active=null;address.IsEnabled=load.IsEnabled=manual.IsEnabled=profile.IsEnabled=ecus.IsEnabled=true;all.IsEnabled=addAll.IsEnabled=grid.Items.Count>0;add.IsEnabled=grid.SelectedItems.Count>0&&grid.SelectedItems.Count<=capacity;if(closeRequested)Close();}
     }
 }

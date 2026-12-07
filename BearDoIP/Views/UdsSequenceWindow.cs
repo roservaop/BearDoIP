@@ -20,13 +20,14 @@ public sealed class UdsSequenceWindow : Window
     private readonly ComboBox cycles=new(){ItemsSource=new[]{1,2,5,10,20},SelectedIndex=0,Width=75};
     private readonly CheckBox stopOnError=new(){Content="Oprire la prima eroare",IsChecked=true};
     private readonly TextBlock status=new(){TextWrapping=TextWrapping.Wrap};
+    private readonly TextBlock packetCount=new(){Text="0 / 200 cereri în pachet",FontWeight=FontWeights.Bold};
     private readonly Button start=new(){Content="TRIMITE PACHET (citire)",MinHeight=36,MinWidth=185,FontWeight=FontWeights.Bold}, stop=new(){Content="STOP",IsEnabled=false};
     private readonly WrapPanel tools=new();
     private CancellationTokenSource? cancel;
     private bool closeRequested;
     public UdsSequenceWindow(DiagContext context)
     {
-        ctx=context;Title="BEAR V3.2.1 — Editor secvențe UDS + LIVE";Width=Math.Min(1150,SystemParameters.WorkArea.Width);Height=Math.Min(780,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=390;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
+        ctx=context;Title="BEAR V3.2.2 — Editor secvențe UDS + LIVE";Width=Math.Min(1150,SystemParameters.WorkArea.Width);Height=Math.Min(780,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=390;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Background=new SolidColorBrush(Color.FromRgb(19,38,61));Foreground=Brushes.White;
         var root=new DockPanel{Margin=new Thickness(10)};
@@ -35,7 +36,8 @@ public sealed class UdsSequenceWindow : Window
         head.Children.Add(new TextBlock{Text="Editor secvențe UDS",FontSize=24,FontWeight=FontWeights.SemiBold});
         head.Children.Add(new TextBlock{Text="NUMAI CITIRE · TX/RX fizic 11-bit, adresă ECU 29-bit. Pauza se aplică după răspuns. LIVE = date UDS brute, nu captură CAN completă.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,8)});
         void ButtonAdd(string label,Action action){var b=new Button{Content=label,Margin=new Thickness(0,0,6,4)};b.Click+=(_,_)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};tools.Children.Add(b);}
-        ButtonAdd("+ Mesaj",()=>rows.Add(new()));
+        ButtonAdd("+ Mesaj",()=>{if(rows.Count>=200)throw new FormatException("Pachet plin.");rows.Add(new());});
+        ButtonAdd("Golește pachet",()=>{if(MessageBox.Show(this,"Golești pachetul curent?","Confirmare",MessageBoxButton.YesNo)==MessageBoxResult.Yes)rows.Clear();});
         ButtonAdd("Duplică",()=>{if(editor.SelectedItem is UdsSequenceStep x)rows.Insert(rows.IndexOf(x)+1,x.Copy());});
         ButtonAdd("Șterge",()=>{if(editor.SelectedItem is UdsSequenceStep x)rows.Remove(x);});
         ButtonAdd("↑",()=>Move(-1));ButtonAdd("↓",()=>Move(1));
@@ -46,7 +48,7 @@ public sealed class UdsSequenceWindow : Window
         Col("TX/RX sau ECU","Address",125);Col("UDS HEX","Request",180);Col("Delay ms","DelayMs",85);Col("Timeout ms","TimeoutMs",95);Col("Prefix RX","Expected",140);Col("Etichetă","Label",180);Col("RX original","OriginalResponse",220);
         editor.ItemsSource=rows;
         var bar=new WrapPanel{Margin=new Thickness(0,10,0,6)};bar.Children.Add(new TextBlock{Text="Repetări: ",VerticalAlignment=VerticalAlignment.Center});bar.Children.Add(cycles);bar.Children.Add(stopOnError);bar.Children.Add(start);bar.Children.Add(stop);var close=new Button{Content="Închide",MinHeight=36};close.Click+=(_,_)=>Close();bar.Children.Add(close);footer.Children.Add(bar);
-        footer.Children.Add(new ScrollViewer{Content=status,MaxHeight=58,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        footer.Children.Add(packetCount);footer.Children.Add(new ScrollViewer{Content=status,MaxHeight=58,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         var body=new Grid();
         body.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         body.RowDefinitions.Add(new RowDefinition{Height=new GridLength(6)});
@@ -55,7 +57,7 @@ public sealed class UdsSequenceWindow : Window
         var split=new GridSplitter{Height=6,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,ResizeDirection=GridResizeDirection.Rows};Grid.SetRow(split,1);body.Children.Add(split);
         var lower=new DockPanel();var liveLabel=new TextBlock{Text="2. LIVE TX/RX — comparație răspuns"};DockPanel.SetDock(liveLabel,Dock.Top);lower.Children.Add(liveLabel);
         live.ItemsSource=events;lower.Children.Add(live);Grid.SetRow(lower,2);body.Children.Add(lower);root.Children.Add(body);Content=root;
-        rows.Add(new());start.Click+=Run;stop.Click+=(_,_)=>cancel?.Cancel();
+        rows.CollectionChanged+=(_,_)=>packetCount.Text=$"{rows.Count} / 200 cereri în pachet";start.Click+=Run;stop.Click+=(_,_)=>cancel?.Cancel();
         Closing+=(_,e)=>{if(cancel!=null){e.Cancel=true;closeRequested=true;cancel.Cancel();}};
     }
     private void Commit()
@@ -69,14 +71,14 @@ public sealed class UdsSequenceWindow : Window
     {
         Commit();
         if(Is29){status.Text="Importul CSV V3.1 este limitat la perechi CAN 11-bit.";return;}
-        var dialog=new UdsCsvImportWindow(ctx){Owner=this};
+        if(rows.Count>=200){status.Text="Pachet plin. Salvează și golește înaintea altui import.";return;}
+        var dialog=new UdsCsvImportWindow(ctx,200-rows.Count){Owner=this};
         if(dialog.ShowDialog()!=true)return;
         var combined=rows.Select(x=>x.Copy()).Concat(dialog.SelectedRows).ToArray();
-        if(rows.Count==1 && rows[0].Label=="" && rows[0].Address=="7E0/7E8" && rows[0].Request=="22 F1 00")
-            combined=dialog.SelectedRows.ToArray();
+
         UdsSequenceEngine.Validate(combined,false);
         rows.Clear();foreach(var r in combined)rows.Add(r);
-        status.Text=$"Import finalizat: {dialog.SelectedRows.Count} cereri. Verifică pachetul și apasă TRIMITE PACHET (citire). Nimic nu a fost transmis.";
+        status.Text=$"Import finalizat: {dialog.SelectedRows.Count} cereri adăugate, total {rows.Count}. Verifică pachetul și apasă TRIMITE PACHET (citire). Nimic nu a fost transmis.";
     }
     private void Load()
     {
