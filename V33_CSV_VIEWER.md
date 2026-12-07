@@ -1,0 +1,3 @@
+# V3.3 TEST
+Expert > Analizator CSV CAN complet. Disponibil și din editorul de secvențe și importul CSV.
+Citire offline independentă de KTS: antetul CSV CAN Recorder BEAR, 11/29 bit, timestamp, ID, DLC, date originale, filtre ID și lungime ID, contor complet. Paginare 5000 rânduri fără pierderea cadrelor. Limită fișier 128 MB / 3 milioane de linii, cu mesaj explicit dacă este depășită. Nu transmite cadre și nu modifică pachetul de secvențe. Importul citirilor UDS rămâne separat și limitat la 200 pași. Test sintetic cu 1982 cadre, inclusiv 82 cadre 29 bit.

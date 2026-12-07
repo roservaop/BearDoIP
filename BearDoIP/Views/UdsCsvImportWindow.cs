@@ -25,7 +25,7 @@ public sealed class UdsCsvImportWindow:Window
     public List<UdsSequenceStep> SelectedRows{get;}=new();
     public UdsCsvImportWindow(DiagContext context,int remaining=200)
     {
-        ctx=context;capacity=Math.Clamp(remaining,1,200);Title="BEAR V3.2.2 — Import CSV (pasul 1 din 2)";Width=Math.Min(1200,SystemParameters.WorkArea.Width);Height=Math.Min(750,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=380;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        ctx=context;capacity=Math.Clamp(remaining,1,200);Title="BEAR V3.3 — Import CSV (pasul 1 din 2)";Width=Math.Min(1200,SystemParameters.WorkArea.Width);Height=Math.Min(750,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=380;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var root=new DockPanel{Margin=new Thickness(10)};
         var footer=new StackPanel();DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var head=new StackPanel();DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);
@@ -33,7 +33,7 @@ public sealed class UdsCsvImportWindow:Window
         var bar=new WrapPanel{Margin=new Thickness(0,10,0,4)};
         bar.Children.Add(profile);bar.Children.Add(load);bar.Children.Add(new TextBlock{Text="TX/RX: ",VerticalAlignment=VerticalAlignment.Center});bar.Children.Add(address);bar.Children.Add(manual);head.Children.Add(bar);
         head.Children.Add(ecus);
-        var actions=new WrapPanel();actions.Children.Add(addAll);actions.Children.Add(add);actions.Children.Add(all);var exit=new Button{Content="Închide / Anulează",MinHeight=36};exit.Click+=(_,_)=>Close();actions.Children.Add(exit);footer.Children.Add(actions);
+        var actions=new WrapPanel();var preview=new Button{Content="Vezi CSV complet"};preview.Click+=(_,_)=>new CanCsvViewerWindow(file){Owner=this}.ShowDialog();actions.Children.Add(preview);actions.Children.Add(addAll);actions.Children.Add(add);actions.Children.Add(all);var exit=new Button{Content="Închide / Anulează",MinHeight=36};exit.Click+=(_,_)=>Close();actions.Children.Add(exit);footer.Children.Add(actions);
         var selection=new TextBlock{Text="Selectează cererile; importul nu transmite.",TextWrapping=TextWrapping.Wrap};footer.Children.Add(selection);footer.Children.Add(new ScrollViewer{Content=status,MaxHeight=58,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         root.Children.Add(grid);Content=root;
         load.Click+=async(_,_)=>await Load(true);manual.Click+=async(_,_)=>await Load(false);

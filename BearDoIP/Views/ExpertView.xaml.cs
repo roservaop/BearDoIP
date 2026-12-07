@@ -94,6 +94,13 @@ public partial class ExpertView : UserControl, IFeatureView
         finally { BtnSend.IsEnabled = _ctx.Session != null; }
     }
 
+    private void CsvViewer_Click(object sender,RoutedEventArgs e)
+    {
+        var w=new CanCsvViewerWindow();
+        if(Window.GetWindow(this) is { } owner) w.Owner=owner;
+        w.ShowDialog();
+    }
+
     private void Sequence_Click(object sender, RoutedEventArgs e)
     {
         var w=new UdsSequenceWindow(_ctx);

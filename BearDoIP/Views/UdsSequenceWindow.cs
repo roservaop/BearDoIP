@@ -27,7 +27,7 @@ public sealed class UdsSequenceWindow : Window
     private bool closeRequested;
     public UdsSequenceWindow(DiagContext context)
     {
-        ctx=context;Title="BEAR V3.2.2 — Editor secvențe UDS + LIVE";Width=Math.Min(1150,SystemParameters.WorkArea.Width);Height=Math.Min(780,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=390;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
+        ctx=context;Title="BEAR V3.3 — Editor secvențe UDS + LIVE";Width=Math.Min(1150,SystemParameters.WorkArea.Width);Height=Math.Min(780,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=390;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Background=new SolidColorBrush(Color.FromRgb(19,38,61));Foreground=Brushes.White;
         var root=new DockPanel{Margin=new Thickness(10)};
@@ -41,7 +41,7 @@ public sealed class UdsSequenceWindow : Window
         ButtonAdd("Duplică",()=>{if(editor.SelectedItem is UdsSequenceStep x)rows.Insert(rows.IndexOf(x)+1,x.Copy());});
         ButtonAdd("Șterge",()=>{if(editor.SelectedItem is UdsSequenceStep x)rows.Remove(x);});
         ButtonAdd("↑",()=>Move(-1));ButtonAdd("↓",()=>Move(1));
-        ButtonAdd("Import CSV CAN / UDS",ImportCsv);ButtonAdd("Încarcă TXT",Load);ButtonAdd("Salvează TXT",Save);
+        ButtonAdd("Vizualizează CSV complet",()=>new CanCsvViewerWindow{Owner=this}.ShowDialog());ButtonAdd("Import CSV (citiri)",ImportCsv);ButtonAdd("Încarcă TXT",Load);ButtonAdd("Salvează TXT",Save);
         ButtonAdd("Exemplu W177",()=>{rows.Clear();rows.Add(new(){Address="600/580",Label="DMFL177 F100"});rows.Add(new(){Address="7E0/7E8",Label="Motor F100"});rows.Add(new(){Address="7E0/7E8",Request="22 F1 90",Label="VIN"});});
         head.Children.Add(new ScrollViewer{Content=tools,MaxHeight=90,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         void Col(string title,string field,int width)=>editor.Columns.Add(new DataGridTextColumn{Header=title,Binding=new Binding(field){UpdateSourceTrigger=UpdateSourceTrigger.LostFocus,ValidatesOnExceptions=true},Width=width});
