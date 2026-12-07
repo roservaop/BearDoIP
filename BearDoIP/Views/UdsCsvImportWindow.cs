@@ -16,27 +16,29 @@ public sealed class UdsCsvImportWindow:Window
     private readonly DataGrid grid=new(){AutoGenerateColumns=true,IsReadOnly=true,CanUserAddRows=false,SelectionMode=DataGridSelectionMode.Extended};
     private readonly ListBox ecus=new(){SelectionMode=SelectionMode.Extended,Height=125,DisplayMemberPath="Display"};
     private readonly ComboBox profile=new(){ItemsSource=new[]{"Auto (VIN din CSV)","W177 A180","W907 Sprinter","W213 / Mercedes generic","W211 / W219","W203 / W209","Altele / generic"},SelectedIndex=0,Width=200};
-    private readonly Button load=new(){Content="Detectează ECU din CSV"},manual=new(){Content="Import manual TX/RX"},add=new(){Content="Adaugă rândurile selectate",IsEnabled=false},all=new(){Content="Selectează primele 200",IsEnabled=false};
+    private readonly Button load=new(){Content="Detectează ECU din CSV"},manual=new(){Content="Import manual TX/RX"},add=new(){Content="Adaugă în pachet și revino",MinHeight=36,FontWeight=FontWeights.Bold,IsEnabled=false},all=new(){Content="Selectează max. 200 citiri",IsEnabled=false};
     private CancellationTokenSource? active;private bool closeRequested;
     private UdsCsvImport.AutoResult? result;private string file="";
     private sealed record EcuOption(string Address,string Display,string Name);
     public List<UdsSequenceStep> SelectedRows{get;}=new();
     public UdsCsvImportWindow(DiagContext context)
     {
-        ctx=context;Title="BEAR V3.2 — CSV / ECU / ISO-TP (offline)";Width=1200;Height=800;MinWidth=650;MinHeight=450;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-        var root=new DockPanel{Margin=new Thickness(14)};
+        ctx=context;Title="BEAR V3.2.1 — Import CSV (pasul 1 din 2)";Width=Math.Min(1200,SystemParameters.WorkArea.Width);Height=Math.Min(750,SystemParameters.WorkArea.Height);MinWidth=600;MinHeight=380;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        var root=new DockPanel{Margin=new Thickness(10)};
+        var footer=new StackPanel();DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var head=new StackPanel();DockPanel.SetDock(head,Dock.Top);root.Children.Add(head);
         head.Children.Add(new TextBlock{Text="Detectare candidată din schimburi de citire corelate. Selectează unul sau mai multe ECU. Profilul ales este referință, nu confirmare a identității vehiculului. Numai citirile validate sunt transferate.",TextWrapping=TextWrapping.Wrap});
         var bar=new WrapPanel{Margin=new Thickness(0,10,0,4)};
         bar.Children.Add(profile);bar.Children.Add(load);bar.Children.Add(new TextBlock{Text="TX/RX: ",VerticalAlignment=VerticalAlignment.Center});bar.Children.Add(address);bar.Children.Add(manual);head.Children.Add(bar);
-        head.Children.Add(ecus);head.Children.Add(status);
-        var actions=new WrapPanel();actions.Children.Add(all);actions.Children.Add(add);head.Children.Add(actions);
+        head.Children.Add(ecus);
+        var actions=new WrapPanel();actions.Children.Add(add);actions.Children.Add(all);var exit=new Button{Content="Închide / Anulează",MinHeight=36};exit.Click+=(_,_)=>Close();actions.Children.Add(exit);footer.Children.Add(actions);
+        var selection=new TextBlock{Text="Selectează cererile; importul nu transmite.",TextWrapping=TextWrapping.Wrap};footer.Children.Add(selection);footer.Children.Add(new ScrollViewer{Content=status,MaxHeight=58,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         root.Children.Add(grid);Content=root;
         load.Click+=async(_,_)=>await Load(true);manual.Click+=async(_,_)=>await Load(false);
         profile.SelectionChanged+=(_,_)=>{if(active==null&&result!=null)Populate();};
         ecus.SelectionChanged+=(_,_)=>Filter();
         all.Click+=(_,_)=>{grid.UnselectAll();foreach(var x in grid.Items.Cast<ImportedRead>().Take(200))grid.SelectedItems.Add(x);};
-        grid.SelectionChanged+=(_,_)=>add.IsEnabled=active==null&&grid.SelectedItems.Count>0&&grid.SelectedItems.Count<=200;
+        grid.SelectionChanged+=(_,_)=>{add.IsEnabled=active==null&&grid.SelectedItems.Count>0&&grid.SelectedItems.Count<=200;selection.Text=$"Selectate {grid.SelectedItems.Count} din {grid.Items.Count} citiri. După adăugare revii la TRIMITE PACHET.";};
         add.Click+=(_,_)=>{
             if(active!=null)return;
             var selected=grid.SelectedItems.Cast<ImportedRead>().ToArray();
