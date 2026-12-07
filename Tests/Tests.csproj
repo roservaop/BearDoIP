@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
 <ItemGroup><EmbeddedResource Include="../BearDoIP/Catalog/Clasa-A-177.tsv" LogicalName="BearDoIP.PKW177"/>
-    <Compile Include="../BearDoIP/Core/VehicleProfile.cs;../BearDoIP/Core/VehicleCatalog.cs;../BearDoIP/Core/W907Identity.cs;../BearDoIP/Transport/J2534/CanIdFilter.cs;../BearDoIP/Modules/MercedesCanReference.cs;../BearDoIP/Modules/ServiceMonitorCatalog.cs;../BearDoIP/Modules/ServiceEvidence.cs;../BearDoIP/Modules/ScrSimulationEngine.cs;../BearDoIP/Uds/*.cs;../BearDoIP/Transport/Cdc/CdcProtocol.cs;../BearDoIP/Transport/DoipTransport.cs;../BearDoIP/Transport/IUdsTransport.cs" /></ItemGroup>
+    <Compile Include="../BearDoIP/Core/VehicleProfile.cs;../BearDoIP/Core/VehicleCatalog.cs;../BearDoIP/Core/W907Identity.cs;../BearDoIP/Core/W177Identity.cs;../BearDoIP/Transport/J2534/CanIdFilter.cs;../BearDoIP/Modules/MercedesCanReference.cs;../BearDoIP/Modules/ServiceMonitorCatalog.cs;../BearDoIP/Modules/ServiceEvidence.cs;../BearDoIP/Modules/ScrSimulationEngine.cs;../BearDoIP/Uds/*.cs;../BearDoIP/Transport/Cdc/CdcProtocol.cs;../BearDoIP/Transport/DoipTransport.cs;../BearDoIP/Transport/IUdsTransport.cs" /></ItemGroup>
 </Project>

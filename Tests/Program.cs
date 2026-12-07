@@ -132,6 +132,15 @@ await server;
 
 await BearDoIP.Modules.ScrSimulationTests.Run(Check);
 
+var w177TestVin = "W1K3G8EB0SJ000000";
+Check(BearDoIP.Core.W177Identity.Count == 30, "W177 reference 30 observed response IDs");
+Check(BearDoIP.Core.W177Identity.ConfirmedName(w177TestVin,0x07E007E8,[0,0x59,7]) == "ME – M282M (MRG5)", "W177 petrol identity");
+Check(BearDoIP.Core.W177Identity.ConfirmedName(w177TestVin,0x06000580,[0,0x85,0x10]) == "DMFL177 – ușă față stânga", "W177 door identity");
+Check(BearDoIP.Core.W177Identity.ConfirmedName(w177TestVin,0x07E007E8,[0,0x22,0x3F]) == null &&
+    BearDoIP.Core.W177Identity.ConfirmedName("WDB907633KP000000",0x07E007E8,[0,0x59,7]) == null, "W177 scope and variant mismatch");
+Check(BearDoIP.Core.W177Identity.Describe(w177TestVin,"B1FBE",0x97) != null &&
+    BearDoIP.Core.W177Identity.Describe(w177TestVin,"B1FBE",0x00) == null, "W177 exact DTC subtype");
+
 sealed class FilterFailure : IUdsTransport
 {
     public string Name => "Test";

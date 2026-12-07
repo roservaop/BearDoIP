@@ -37,6 +37,8 @@ public sealed class DtcDatabase
 
     public string Describe(string code, int ftb, string brand, string vin = "")
     {
+        if (brand.Equals("Mercedes-Benz", StringComparison.OrdinalIgnoreCase) && W177Identity.Describe(vin, code, ftb) is string w177Label)
+            return w177Label;
         foreach (var (b, w907, codes) in _oem)
         {
             if (b != "*" && !b.Equals(brand, StringComparison.OrdinalIgnoreCase)) continue;

@@ -25,7 +25,7 @@ public partial class VehicleView : UserControl, IFeatureView
 
     private void Refresh()
     {
-        TxtVin.Text = VehicleCatalog.Series(_ctx.Vin) is string series
+        TxtVin.Text = W177Identity.IsKnownVin(_ctx.Vin) ? $"Mercedes-Benz W177.184 (familie VIN A180) · {_ctx.Vin}" : VehicleCatalog.Series(_ctx.Vin) is string series
             ? $"Mercedes-Benz {series} · {_ctx.Vin}" : _ctx.Vin.Length == 0 ? "VIN necunoscut" : _ctx.Vin;
         var s = _ctx.Session;
         TxtInfo.Text = s == null
@@ -97,6 +97,9 @@ public partial class VehicleView : UserControl, IFeatureView
                                         ?? mapped ?? label;
                             }
                         }
+                        if (W177Identity.IsKnownVin(_ctx.Vin) && s.Kind == TransportKind.J2534 && !s.Is29 &&
+                            u.TrySelect(ecu.Address, _ctx.Log))
+                            label = W177Identity.ConfirmedName(_ctx.Vin, ecu.Address, u.ReadDidData(0xF100, 800)) ?? label;
                         if (label != null) ecu.Name = label;
                         else if (series is ("203" or "209" or "211" or "219") && s.Kind == TransportKind.J2534 && !s.Is29 && string.IsNullOrEmpty(ecu.SystemName)
                             && (ecu.Name.StartsWith("Calculator ") || ecu.Name.EndsWith("(candidat din export CAN)")))

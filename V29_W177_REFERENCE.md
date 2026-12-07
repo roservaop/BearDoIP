@@ -1,0 +1,3 @@
+# V2.9 TEST — A180 W177.184 M282M
+Bază V2.8. Date din Xentry 07.12.2026: 30 adrese RX cu F100 observat; etichetele se aplică numai familiei VIN observate și după confirmarea F100 la citire. 8 DTC cu descriere exactă și subtip. Uși/faruri cu F100 repetat: poziție marcată neconfirmată, exceptând ușa față stânga observată în test dedicat. HERMES candidat. Nu sunt introduse comenzi de închidere centralizată, secvențe de autentificare sau chei.
+Captura test scurt: 191721 cadre / 153,829 s. Captura ușii: 47397 cadre / 38,819 s, 4 comenzi și 4 răspunsuri pozitive; Xentry precizează că nu există valoare reală de confirmare mecanică a acestei comenzi. Verificarea fizică rămâne obligatorie. Nu presupune stare fizică din răspuns UDS. Funcțiile existente W907 păstrate.
