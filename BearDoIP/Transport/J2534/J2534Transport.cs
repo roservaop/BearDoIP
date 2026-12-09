@@ -23,6 +23,8 @@ public sealed unsafe class J2534Transport : IUdsTransport
     private uint _dev, _chan, _filterId;
     private bool _opened, _connected, _hasFilter;
     private int _reqId, _respId;
+    private uint _rawChan;
+    private bool _rawOpen;
 
     public string Name => _name;
     public string LastError { get; private set; } = "";
