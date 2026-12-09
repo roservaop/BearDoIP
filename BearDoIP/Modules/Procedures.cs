@@ -17,6 +17,8 @@ public sealed class ProcStep
     public string? Text { get; set; }
     public string? Note { get; set; }
     public string? Ecu { get; set; }
+    public string? Frame { get; set; }
+    public int Byte { get; set; }
     public int Ms { get; set; }
     public int TimeoutMs { get; set; } = 10000;
     public bool Optional { get; set; }
@@ -25,7 +27,7 @@ public sealed class ProcStep
 
     /// <summary>Steps that change something in the vehicle.</summary>
     [JsonIgnore] public bool Writes => Kind is "write" or "routine" or "routineresult" or "ecureset"
-        or "cleardtc" or "raw" or "security";
+        or "cleardtc" or "raw" or "security"or "cleardtc" or "raw" or "security" or "rawframe";
 
     public string Describe()
     {
@@ -41,6 +43,8 @@ public sealed class ProcStep
             "cleardtc" => "Ștergere coduri",
             "security" => $"Acces securizat nivel {Value} (NIVEL 3)",
             "raw" => $"Cerere brută {Data}",
+            "rawframe" => $"Cadru CAN {Frame} = {Data}",
+            "waitframe" => $"Aștept cadru {Frame}" + (string.IsNullOrEmpty(Expect) ? "" : $" cu {Expect} la octetul {Byte}"),
             "delay" => $"Pauză {Ms} ms",
             "message" => $"Mesaj: {Text}",
             _ => $"Pas necunoscut „{Type}”",
@@ -95,6 +99,13 @@ public sealed class ProcedureDef
                     break;
                 case "raw":
                     if (string.IsNullOrWhiteSpace(s.Data)) p.Add($"Pasul {n}: cerere brută goală.");
+                    break;,
+                    case "rawframe":
+                    if (HexUtil.ParseAddr(s.Frame) < 0) p.Add($"Pasul {n}: ID de cadru lipsă sau invalid.");
+                    if (string.IsNullOrWhiteSpace(s.Data)) p.Add($"Pasul {n}: date de cadru lipsă.");
+                    break;
+                case "waitframe":
+                    if (HexUtil.ParseAddr(s.Frame) < 0) p.Add($"Pasul {n}: ID de cadru lipsă sau invalid.");
                     break;
                 case "session": case "testerpresent": case "ecureset": case "cleardtc":
                 case "security": case "delay": case "message":
@@ -239,6 +250,24 @@ public static class ProcedureRunner
                 r = uds.Send(req);
                 if (!Report(r, log)) return false;
                 return Expect(r.Raw.Length > 1 ? r.Raw[1..] : Array.Empty<byte>(), s.Expect, log);
+            }
+                case "rawframe":
+            {
+                var fid = HexUtil.ParseAddr(s.Frame);
+                if (fid < 0) { log("   ID de cadru invalid."); return false; }
+                var payload = HexUtil.Parse(s.Data);
+                if (!uds.SendRawFrame(fid, payload)) { log("   " + uds.LastRawError); return false; }
+                log("   TX cadru " + HexUtil.Of(payload));
+                return true;
+            }
+            case "waitframe":
+            {
+                var fid = HexUtil.ParseAddr(s.Frame);
+                if (fid < 0) { log("   ID de cadru invalid."); return false; }
+                if (uds.WaitRawFrame(fid, HexUtil.Parse(s.Expect), Math.Max(0, s.Byte), s.TimeoutMs))
+                { log("   cadru confirmat."); return true; }
+                log("   cadru neconfirmat" + (uds.LastRawError.Length > 0 ? " — " + uds.LastRawError : ""));
+                return false;
             }
             case "delay":
                 ct.WaitHandle.WaitOne(Math.Max(0, s.Ms));
