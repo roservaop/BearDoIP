@@ -128,6 +128,7 @@ public sealed unsafe class J2534Transport : IUdsTransport
 
     public byte[] Request(byte[] uds, int timeoutMs = 3000)
     {
+        if (_rawOpen) LeaveRaw();
         if (!_connected || uds.Length == 0 || uds.Length > 4000) return Array.Empty<byte>();
         var txFlags = (_is29 ? CAN_29BIT_ID : 0u) | ISO15765_FRAME_PAD;
 
@@ -258,7 +259,71 @@ public sealed unsafe class J2534Transport : IUdsTransport
 
     /// <summary>Functional request ids found by the last <see cref="ScanCan11"/> (for the log).</summary>
     public List<int> FunctionalIds { get; private set; } = new();
+private void EnsureRaw()
+    {
+        if (_rawOpen) return;
+        if (_hasFilter) { _n.PassThruStopMsgFilter(_chan, _filterId); _hasFilter = false; }
+        if (_connected) { _n.PassThruDisconnect(_chan); _connected = false; }
+        var rc = _n.PassThruConnect(_dev, CAN, _is29 ? CAN_29BIT_ID : 0u, 500000, out _rawChan);
+        if (rc != 0) throw new IOException(LastError = "Canal CAN brut: " + ErrorText(rc));
+        _rawOpen = true;
+        PassThruMsg mask = new() { ProtocolID = CAN, DataSize = 4 };
+        PassThruMsg patt = new() { ProtocolID = CAN, DataSize = 4 };
+        var f = _n.PassThruStartMsgFilter(_rawChan, PASS_FILTER, &mask, &patt, null, out _);
+        if (f != 0) { var t = ErrorText(f); LeaveRaw(); throw new IOException(LastError = "Filtru CAN brut: " + t); }
+        _n.PassThruIoctl(_rawChan, CLEAR_RX_BUFFER, IntPtr.Zero, IntPtr.Zero);
+    }
 
+    private void LeaveRaw()
+    {
+        if (!_rawOpen) return;
+        try { _n.PassThruDisconnect(_rawChan); } catch { }
+        _rawOpen = false;
+        if (!ConnectIso()) throw new IOException(LastError);
+        if (_respId != 0)
+        {
+            StartFlowControlFilter();
+            _n.PassThruIoctl(_chan, CLEAR_RX_BUFFER, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+
+    public void SendRaw(int id, byte[] data)
+    {
+        if (data.Length > 8) throw new IOException("Cadru prea lung (max 8 octeți).");
+        if (id > 0x7FF && !_is29) throw new IOException($"ID {id:X} cere 29 biți, profilul este 11 biți.");
+        EnsureRaw();
+        PassThruMsg tx = new() { ProtocolID = CAN, TxFlags = _is29 ? CAN_29BIT_ID : 0u };
+        PutId(tx.Data, id);
+        for (int i = 0; i < data.Length; i++) tx.Data[4 + i] = data[i];
+        tx.DataSize = (uint)(4 + data.Length);
+        uint num = 1;
+        var rc = _n.PassThruWriteMsgs(_rawChan, &tx, ref num, 500);
+        if (rc != 0 || num != 1) throw new IOException($"PassThruWriteMsgs: {ErrorText(rc)}");
+    }
+
+    public bool ListenRaw(int id, Func<byte[], bool> onFrame, int timeoutMs)
+    {
+        EnsureRaw();
+        var until = Environment.TickCount64 + timeoutMs;
+        while (true)
+        {
+            var left = until - Environment.TickCount64;
+            if (left <= 0) return false;
+            PassThruMsg rx = new();
+            uint rn = 1;
+            var read = _n.PassThruReadMsgs(_rawChan, &rx, ref rn, (uint)Math.Min(left, 50));
+            if (read is 0x09 or 0x10) continue;
+            if (read != 0) throw new IOException($"PassThruReadMsgs: {ErrorText(read)}");
+            if (rn == 0) continue;
+            if ((rx.RxStatus & TX_MSG_TYPE) != 0 || rx.DataSize <= 4) continue;
+            int rid = (rx.Data[0] << 24) | (rx.Data[1] << 16) | (rx.Data[2] << 8) | rx.Data[3];
+            if (rid != id) continue;
+            int n = (int)rx.DataSize - 4;
+            var d = new byte[n];
+            for (int i = 0; i < n; i++) d[i] = rx.Data[4 + i];
+            if (onFrame(d)) return true;
+        }
+    }
     public double? ReadBatteryVoltage()
     {
         if (!_opened) return null;
@@ -270,10 +335,11 @@ public sealed unsafe class J2534Transport : IUdsTransport
 
     public void Dispose()
     {
+        try { if (_rawOpen) _n.PassThruDisconnect(_rawChan); } catch { }
         try { if (_hasFilter) _n.PassThruStopMsgFilter(_chan, _filterId); } catch { }
         try { if (_connected) _n.PassThruDisconnect(_chan); } catch { }
         try { if (_opened) _n.PassThruClose(_dev); } catch { }
-        _connected = _opened = _hasFilter = false;
+        _connected = _opened = _hasFilter _rawOpen = false;
         _n.Dispose();
     }
 }
