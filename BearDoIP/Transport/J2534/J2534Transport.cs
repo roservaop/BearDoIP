@@ -75,6 +75,7 @@ public sealed unsafe class J2534Transport : IUdsTransport
 
     public void SetTarget(int ecuAddress, bool is29bit = true)
     {
+        if (_rawOpen) LeaveRaw();
         if (_is29)
         {
             var sa = ecuAddress & 0xFF;
