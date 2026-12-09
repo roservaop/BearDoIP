@@ -180,4 +180,34 @@ public sealed class UdsClient
             .Select(x => (char)x).ToArray());
         return s.Length >= 17 ? s[..17] : s;
     }
+    // ---- cadre CAN brute (nivel 2) -----------------------------------------------------
+    public string LastRawError { get; private set; } = "";
+
+    /// <summary>Trimite un cadru CAN brut, fără ISO-TP.</summary>
+    public bool SendRawFrame(int id, byte[] data)
+    {
+        Traffic?.Invoke(true, id, data);
+        try { _t.SendRaw(id, data); return true; }
+        catch (Exception ex) when (ex is IOException or NotSupportedException)
+        { LastRawError = ex.Message; Traffic?.Invoke(false, id, Array.Empty<byte>()); return false; }
+    }
+
+    /// <summary>Așteaptă un cadru pe id, cu prefixul dat la offsetul dat. Prefix gol = orice cadru pe id.</summary>
+    public bool WaitRawFrame(int id, byte[] expect, int offset, int timeoutMs)
+    {
+        try
+        {
+            return _t.ListenRaw(id, d =>
+            {
+                Traffic?.Invoke(false, id, d);
+                if (expect.Length == 0) return true;
+                if (offset + expect.Length > d.Length) return false;
+                for (int i = 0; i < expect.Length; i++)
+                    if (d[offset + i] != expect[i]) return false;
+                return true;
+            }, timeoutMs);
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException)
+        { LastRawError = ex.Message; return false; }
+    }
 }
