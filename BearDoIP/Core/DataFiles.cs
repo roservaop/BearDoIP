@@ -37,6 +37,8 @@ public static class DataFiles
         WriteIfMissing(Path.Combine(Procedures, "generic_obd_stergere.json"), Templates.ObdClear);
         WriteIfMissing(Path.Combine(Procedures, "generic_test_comunicare.json"), Templates.CommTest);
         WriteIfMissing(Path.Combine(Procedures, "generic_restart_calculator.json"), Templates.EcuRestart);
+        WriteIfMissing(Path.Combine(Procedures, "w907_descuiere_centralizata.json"), Templates.CentralLockUnlock);
+        WriteIfMissing(Path.Combine(Procedures, "w907_incuiere_centralizata.json"), Templates.CentralLockLock);
         WriteIfMissing(Path.Combine(LiveDefs, "_SABLON_valori.json"), Templates.LiveDefs);
         WriteIfMissing(Path.Combine(DtcDefs, "_SABLON_coduri.json"), Templates.DtcDefs);
         WriteIfMissing(Path.Combine(EcuNames, "_SABLON_calculatoare.json"), Templates.EcuNames);
