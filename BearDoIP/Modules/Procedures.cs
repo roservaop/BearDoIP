@@ -99,7 +99,7 @@ public sealed class ProcedureDef
                     break;
                 case "raw":
                     if (string.IsNullOrWhiteSpace(s.Data)) p.Add($"Pasul {n}: cerere brută goală.");
-                    break;,
+                    break;
                     case "rawframe":
                     if (HexUtil.ParseAddr(s.Frame) < 0) p.Add($"Pasul {n}: ID de cadru lipsă sau invalid.");
                     if (string.IsNullOrWhiteSpace(s.Data)) p.Add($"Pasul {n}: date de cadru lipsă.");
