@@ -27,7 +27,7 @@ public sealed record Feature(
 public static class FeatureCatalog
 {
     /// <summary>Highest level implemented in this build. Raise it when a level is finished.</summary>
-    public const AccessLevel ImplementedLevel = AccessLevel.Nivel1;
+    public const AccessLevel ImplementedLevel = AccessLevel.Nivel2;
 
     public static readonly IReadOnlyList<Feature> All = new[]
     {
