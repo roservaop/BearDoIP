@@ -121,6 +121,57 @@ internal static class Templates
           ]
         }
         """;
+   public const string CentralLockUnlock = """
+        {
+          "id": "w907_descuiere_centralizata",
+          "title": "W907 – descuiere centralizată (J2534)",
+          "category": "Caroserie",
+          "brand": "Mercedes-Benz",
+          "level": 2,
+          "validated": false,
+          "ecu": "0x370",
+          "description": "Secvență de cadre CAN pe magistrala de confort, cu confirmare de stare. Necesită adaptor J2534 pe CAN 11 biți, 500 kbit/s.",
+          "preconditions": [ "Vehicul staționar", "Contact pus", "Adaptor J2534 (nu DoIP)" ],
+          "steps": [
+            { "type": "message", "text": "Se descuie centralizat. Continui?" },
+            { "type": "rawframe", "frame": "0x04AF", "data": "0F 05 00 3F" },
+            { "type": "rawframe", "frame": "0x04BD", "data": "0A" },
+            { "type": "rawframe", "frame": "0x050B", "data": "00 0B 00 00 04 00 00 00" },
+            { "type": "rawframe", "frame": "0x04BD", "data": "02" },
+            { "type": "rawframe", "frame": "0x04D3", "data": "FF 00 00 00 00 00 00 00" },
+            { "type": "rawframe", "frame": "0x02C0", "data": "00 80 61 06 05 00 00 00" },
+            { "type": "rawframe", "frame": "0x03A4", "data": "00 00 00 00 00 00 00 00" },
+            { "type": "waitframe", "frame": "0x0370", "byte": 1, "expect": "22", "timeoutMs": 3000 },
+            { "type": "waitframe", "frame": "0x0307", "byte": 1, "expect": "11 11 15", "timeoutMs": 3000 }
+          ]
+        }
+        """;
+
+    public const string CentralLockLock = """
+        {
+          "id": "w907_incuiere_centralizata",
+          "title": "W907 – încuiere centralizată (J2534)",
+          "category": "Caroserie",
+          "brand": "Mercedes-Benz",
+          "level": 2,
+          "validated": false,
+          "ecu": "0x370",
+          "description": "Secvență de cadre CAN pe magistrala de confort, cu confirmare de stare. Necesită adaptor J2534 pe CAN 11 biți, 500 kbit/s.",
+          "preconditions": [ "Vehicul staționar", "Contact pus", "Adaptor J2534 (nu DoIP)" ],
+          "steps": [
+            { "type": "message", "text": "Se încuie centralizat. Continui?" },
+            { "type": "rawframe", "frame": "0x04AF", "data": "0F 05 00 3F" },
+            { "type": "rawframe", "frame": "0x04BD", "data": "0A" },
+            { "type": "rawframe", "frame": "0x050B", "data": "00 0B 00 00 08 00 00 00" },
+            { "type": "rawframe", "frame": "0x04BD", "data": "02" },
+            { "type": "rawframe", "frame": "0x04D3", "data": "FF 00 00 00 00 00 00 00" },
+            { "type": "rawframe", "frame": "0x02C0", "data": "00 80 65 06 03 00 00 00" },
+            { "type": "rawframe", "frame": "0x03A4", "data": "00 00 00 00 00 00 00 00" },
+            { "type": "waitframe", "frame": "0x0370", "byte": 1, "expect": "11", "timeoutMs": 3000 },
+            { "type": "waitframe", "frame": "0x0307", "byte": 1, "expect": "22 22 2A", "timeoutMs": 3000 }
+          ]
+        }
+        """;         
 
     public const string DtcDefs = """
         // ȘABLON descrieri coduri OEM — copiază fără "_" în nume.
