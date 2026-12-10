@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
+<ItemGroup>
+    <InternalsVisibleTo Include="Tests" />
+  </ItemGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- net8.0-windows gives us WPF + the registry API to find installed J2534 drivers. -->
