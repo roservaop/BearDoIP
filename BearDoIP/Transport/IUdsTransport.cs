@@ -42,5 +42,5 @@ public interface IUdsTransport : IDisposable
     bool ListenRaw(int id, Func<byte[], bool> onFrame, int timeoutMs) =>
         throw new NotSupportedException("Transportul nu suportă cadre CAN brute.");
      /// <summary>Ascultă orice cadru (fără filtru de ID) până la anulare sau inactivitate.</summary>
-    int ListenAny(Action<int, byte[]> onFrame, int idleTimeoutMs, CancellationToken ct) =>
+   int ListenAny(Action<int, byte[]> onFrame, int sliceMs, CancellationToken ct) =>
         throw new NotSupportedException("Transportul nu suportă cadre CAN brute.");}
