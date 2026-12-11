@@ -155,7 +155,14 @@ private void Load_Click(object sender, RoutedEventArgs e)
         var ct = _monCts.Token;
         _ = Task.Run(async () =>
         {
-            try { await s.RunAsync(u => u.MonitorRaw(OnFrame, 30000, ct), ct); }
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    await s.RunAsync(u => u.MonitorRaw(OnFrame, 300, ct), ct);
+                    await Task.Delay(50, ct);
+                }
+            }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Dispatcher.InvokeAsync(() => Append("Monitor: " + ex.Message)); }
             finally { Dispatcher.InvokeAsync(MonitorStopped); }
