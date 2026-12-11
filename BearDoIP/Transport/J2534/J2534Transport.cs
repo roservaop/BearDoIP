@@ -324,8 +324,7 @@ private void EnsureRaw()
             if (onFrame(d)) return true;
         }
     }
-    public int ListenAny(Action<int, byte[]> onFrame, int idleTimeoutMs, CancellationToken ct)
-    {
+        public int ListenAny(Action<int, byte[]> onFrame, int sliceMs, CancellationToken ct)
         EnsureRaw();
       int count = 0;
         var start = Environment.TickCount64;
