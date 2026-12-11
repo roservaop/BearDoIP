@@ -145,30 +145,15 @@ private void Load_Click(object sender, RoutedEventArgs e)
         finally { BtnBatch.IsEnabled = true; }
     }
 
+   private MonitorWindow? _monWin;
+
     private void Monitor_Click(object sender, RoutedEventArgs e)
     {
-        if (_monCts != null) { _monCts.Cancel(); return; }
-        if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
-        _monCts = new CancellationTokenSource();
-        BtnMon.Content = "Oprește monitorul";
-        Append("— monitor CAN pornit —");
-        var ct = _monCts.Token;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                while (!ct.IsCancellationRequested)
-                {
-                    await s.RunAsync(u => u.MonitorRaw(OnFrame, 300, ct), ct);
-                    await Task.Delay(50, ct);
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { Dispatcher.InvokeAsync(() => Append("Monitor: " + ex.Message)); }
-            finally { Dispatcher.InvokeAsync(MonitorStopped); }
-        });
+        if (_monWin != null) { _monWin.Activate(); return; }
+        _monWin = new MonitorWindow(_ctx);
+        _monWin.Closed += (_, _) => _monWin = null;
+        _monWin.Show();
     }
-
     private void MonitorStopped()
     {
         if (_monCts == null) return;
