@@ -210,11 +210,10 @@ public sealed class UdsClient
         catch (Exception ex) when (ex is IOException or NotSupportedException)
         { LastRawError = ex.Message; return false; }
     }/// <summary>Ascultă toate cadrele. Întoarce numărul primit, sau -1 la eroare.</summary>
-    public int MonitorRaw(Action<int, byte[]> onFrame, int idleTimeoutMs, CancellationToken ct)
-    {
+        public int MonitorRaw(Action<int, byte[]> onFrame, int sliceMs, CancellationToken ct)
         try
         {
-            return _t.ListenAny((id, d) => { Traffic?.Invoke(false, id, d); onFrame(id, d); }, idleTimeoutMs, ct);
+            return _t.ListenAny((id, d) => { Traffic?.Invoke(false, id, d); onFrame(id, d); }, sliceMs, ct);;
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException)
         { LastRawError = ex.Message; return -1; }
