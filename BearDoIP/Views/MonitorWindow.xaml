@@ -41,7 +41,7 @@
             </ListView.View>
         </ListView>
 
-        <TextBlock x:Name="LblStatus" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap"
-                   Text="Oprit." Foreground="{StaticResource Muted}"/>
+  <TextBlock x:Name="LblStatus" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Text="Oprit." Foreground="SlateGray"/>    
     </Grid>
 </Window>
