@@ -339,7 +339,7 @@ private void EnsureRaw()
         try { if (_hasFilter) _n.PassThruStopMsgFilter(_chan, _filterId); } catch { }
         try { if (_connected) _n.PassThruDisconnect(_chan); } catch { }
         try { if (_opened) _n.PassThruClose(_dev); } catch { }
-        _connected = _opened = _hasFilter _rawOpen = false;
+        _connected = _opened = _hasFilter = _rawOpen = false;
         _n.Dispose();
     }
 }
