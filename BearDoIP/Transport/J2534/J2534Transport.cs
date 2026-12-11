@@ -324,6 +324,29 @@ private void EnsureRaw()
             if (onFrame(d)) return true;
         }
     }
+    public int ListenAny(Action<int, byte[]> onFrame, int idleTimeoutMs, CancellationToken ct)
+    {
+        EnsureRaw();
+        int count = 0;
+        var last = Environment.TickCount64;
+        while (!ct.IsCancellationRequested && Environment.TickCount64 - last <= idleTimeoutMs)
+        {
+            PassThruMsg rx = new();
+            uint rn = 1;
+            var read = _n.PassThruReadMsgs(_rawChan, &rx, ref rn, 50);
+            if (read is 0x09 or 0x10) continue;
+            if (read != 0) throw new IOException($"PassThruReadMsgs: {ErrorText(read)}");
+            if (rn == 0 || (rx.RxStatus & TX_MSG_TYPE) != 0 || rx.DataSize <= 4) continue;
+            int rid = (rx.Data[0] << 24) | (rx.Data[1] << 16) | (rx.Data[2] << 8) | rx.Data[3];
+            int n = (int)rx.DataSize - 4;
+            var d = new byte[n];
+            for (int i = 0; i < n; i++) d[i] = rx.Data[4 + i];
+            last = Environment.TickCount64;
+            count++;
+            onFrame(rid, d);
+        }
+        return count;
+    }
     public double? ReadBatteryVoltage()
     {
         if (!_opened) return null;
