@@ -1,0 +1,47 @@
+<Window x:Class="BearDoIP.Views.MonitorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Monitor CAN — trafic live" Width="900" Height="560" MinWidth="620" MinHeight="380"
+        WindowStartupLocation="CenterScreen" Background="#0A0D12" Foreground="{StaticResource TextHi}">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <WrapPanel>
+            <Button x:Name="BtnStart" Content="Pornește" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Start_Click"/>
+            <Button x:Name="BtnRec" Content="Înregistrează" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Record_Click"/>
+            <Button x:Name="BtnSave" Content="Salvează" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Save_Click"/>
+            <Button x:Name="BtnClear" Content="Golește" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Clear_Click"/>
+            <TextBlock Text="Filtru ID:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox x:Name="TxtFilter" Width="90" FontFamily="Consolas" TextChanged="Filter_Changed"/>
+            <CheckBox x:Name="ChkAuto" Content="Derulare automată" IsChecked="True" VerticalAlignment="Center" Margin="14,0,0,0"/>
+        </WrapPanel>
+
+        <StackPanel Grid.Row="1" Margin="0,8,0,8">
+            <TextBlock x:Name="LblCount" Style="{StaticResource Muted}" Text="0 cadre"/>
+            <TextBox x:Name="TxtRecPath" IsReadOnly="True" FontFamily="Consolas" FontSize="11"
+                     Margin="0,4,0,0" Background="#0A0D12" BorderThickness="0" Padding="4,2"
+                     Text="Înregistrare: (oprită)"/>
+        </StackPanel>
+
+        <ListView x:Name="LstFrames" Grid.Row="2" FontFamily="Consolas" FontSize="12.5"
+                  Background="#0A0D12" BorderThickness="0" Foreground="{StaticResource TextHi}"
+                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="Timp" Width="95" DisplayMemberBinding="{Binding Time}"/>
+                    <GridViewColumn Header="ID" Width="70" DisplayMemberBinding="{Binding Id}"/>
+                    <GridViewColumn Header="Date" Width="620" DisplayMemberBinding="{Binding Data}"/>
+                </GridView>
+            </ListView.View>
+        </ListView>
+
+        <TextBlock x:Name="LblStatus" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Text="Oprit." Foreground="{StaticResource Muted}"/>
+    </Grid>
+</Window>
