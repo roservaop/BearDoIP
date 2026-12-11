@@ -324,9 +324,10 @@ private void EnsureRaw()
             if (onFrame(d)) return true;
         }
     }
-        public int ListenAny(Action<int, byte[]> onFrame, int sliceMs, CancellationToken ct)
+    public int ListenAny(Action<int, byte[]> onFrame, int sliceMs, CancellationToken ct)
+    {
         EnsureRaw();
-      int count = 0;
+        int count = 0;
         var start = Environment.TickCount64;
         while (!ct.IsCancellationRequested && Environment.TickCount64 - start <= sliceMs)
         {
@@ -344,7 +345,7 @@ private void EnsureRaw()
             onFrame(rid, d);
         }
         return count;
-    }
+    }   
     public double? ReadBatteryVoltage()
     {
         if (!_opened) return null;
