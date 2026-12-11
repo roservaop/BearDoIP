@@ -5,7 +5,10 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            
+            
         </Grid.RowDefinitions>
 
         <Border Style="{StaticResource Card}">
@@ -43,8 +46,26 @@
                            Text="Serviciile care scriu (2E, 2F, 31, 11, 14, 27, 28, 85, 34–37, 3D) cer confirmare. Folosește consola pentru a valida DID-uri/RID-uri înainte să le pui într-o procedură."/>
             </StackPanel>
         </Border>
+<Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,10,0,0">
+            <StackPanel>
+                <WrapPanel>
+                    <Button x:Name="BtnLoad" Content="Încarcă fișier…" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Load_Click"/>
+                    <Button x:Name="BtnBatch" Content="Trimite lot" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Batch_Click"/>
+                    <Button x:Name="BtnMon" Content="Monitor CAN" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Monitor_Click"/>
+                    <Button x:Name="BtnRec" Content="Înregistrează" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Record_Click"/>
+                    <TextBlock Text="Pauză (ms):" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtDelay" Width="70" Text="100" FontFamily="Consolas"/>
+                </WrapPanel>
+                <TextBox x:Name="TxtBatch" Height="110" Margin="0,8,0,0" AcceptsReturn="True"
+                         FontFamily="Consolas" TextWrapping="NoWrap"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                         Text="22 F1 90&#10;22 F1 97"/>
+                <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="Un rând = o comandă. UDS: 22 F1 90 (la adresa de sus). Cadru brut: 0x370 18 47 22. Pauză: +250. Comentariu: #. La fișiere CSV/TXT se ia primul 0xNNN ca ID și octeții de după ca date."/>
+            </StackPanel>
+        </Border>
 
-        <TextBox x:Name="TxtOut" Grid.Row="1" Margin="0,14,0,0" IsReadOnly="True" TextWrapping="Wrap"
+        <TextBox x:Name="TxtOut" Grid.Row="2" Margin="0,14,0,0" IsReadOnly="True" TextWrapping="Wrap"
                  FontFamily="Consolas" FontSize="12.5" VerticalScrollBarVisibility="Auto"
                  VerticalContentAlignment="Top" Background="#0A0D12" BorderThickness="0" Padding="12"/>
     </Grid>
