@@ -33,11 +33,14 @@ public interface IUdsTransport : IDisposable
 
     /// <summary>Battery voltage measured by the adapter (J2534 READ_VBATT). Null = not available.</summary>
     double? ReadBatteryVoltage() => null;
-/// <summary>Trimite un cadru CAN brut (fără ISO-TP). Implicit: nesuportat.</summary>
+    /// <summary>Trimite un cadru CAN brut (fără ISO-TP). Implicit: nesuportat.</summary>
     void SendRaw(int id, byte[] data) =>
         throw new NotSupportedException("Transportul nu suportă cadre CAN brute.");
 
     /// <summary>Ascultă un cadru pe un ID; callback-ul întoarce true când e cel așteptat.
     /// Implicit: nesuportat.</summary>
     bool ListenRaw(int id, Func<byte[], bool> onFrame, int timeoutMs) =>
+        throw new NotSupportedException("Transportul nu suportă cadre CAN brute.");
+     /// <summary>Ascultă orice cadru (fără filtru de ID) până la anulare sau inactivitate.</summary>
+    int ListenAny(Action<int, byte[]> onFrame, int idleTimeoutMs, CancellationToken ct) =>
         throw new NotSupportedException("Transportul nu suportă cadre CAN brute.");}
