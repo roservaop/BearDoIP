@@ -327,9 +327,9 @@ private void EnsureRaw()
     public int ListenAny(Action<int, byte[]> onFrame, int idleTimeoutMs, CancellationToken ct)
     {
         EnsureRaw();
-        int count = 0;
-        var last = Environment.TickCount64;
-        while (!ct.IsCancellationRequested && Environment.TickCount64 - last <= idleTimeoutMs)
+      int count = 0;
+        var start = Environment.TickCount64;
+        while (!ct.IsCancellationRequested && Environment.TickCount64 - start <= sliceMs)
         {
             PassThruMsg rx = new();
             uint rn = 1;
@@ -341,7 +341,6 @@ private void EnsureRaw()
             int n = (int)rx.DataSize - 4;
             var d = new byte[n];
             for (int i = 0; i < n; i++) d[i] = rx.Data[4 + i];
-            last = Environment.TickCount64;
             count++;
             onFrame(rid, d);
         }
