@@ -70,11 +70,18 @@ public partial class MonitorWindow : Window
             {
                 while (!ct.IsCancellationRequested)
                 {
-                    var n = await s.RunAsync(u => u.MonitorRaw(OnFrame, 300, ct), ct);
+                    string? why = null;
+                    var n = await s.RunAsync(u =>
+                    {
+                        var r = u.MonitorRaw(OnFrame, 300, ct);
+                        why = u.LastRawError;
+                        return r;
+                    }, ct);
+
                     if (n < 0)
                     {
-                        var why = string.IsNullOrWhiteSpace(s.LastRawError) ? "canalul CAN nu s-a putut deschide" : s.LastRawError!;
-                        Ui(() => { SetStatus("Eroare: " + why, true); Stop(); });
+                        var msg = string.IsNullOrWhiteSpace(why) ? "canalul CAN nu s-a putut deschide" : why!;
+                        Ui(() => { SetStatus("Eroare: " + msg, true); Stop(); });
                         return;
                     }
                     await Task.Delay(30, ct);
