@@ -7,8 +7,6 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            
-            
         </Grid.RowDefinitions>
 
         <Border Style="{StaticResource Card}">
@@ -46,27 +44,50 @@
                            Text="Serviciile care scriu (2E, 2F, 31, 11, 14, 27, 28, 85, 34–37, 3D) cer confirmare. Folosește consola pentru a valida DID-uri/RID-uri înainte să le pui într-o procedură."/>
             </StackPanel>
         </Border>
-<Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,10,0,0">
-            <StackPanel>
-                <WrapPanel>
-                    <Button x:Name="BtnLoad" Content="Încarcă fișier…" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Load_Click"/>
-                    <Button x:Name="BtnBatch" Content="Trimite lot" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Batch_Click"/>
-                    <Button x:Name="BtnMon" Content="Monitor CAN" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Monitor_Click"/>
-                    <Button x:Name="BtnRec" Content="Înregistrează" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Record_Click"/>
-                    <TextBlock Text="Pauză (ms):" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox x:Name="TxtDelay" Width="70" Text="100" FontFamily="Consolas"/>
-                </WrapPanel>
-                <TextBox x:Name="TxtBatch" Height="110" Margin="0,8,0,0" AcceptsReturn="True"
-                         FontFamily="Consolas" TextWrapping="NoWrap"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                         Text="22 F1 90&#10;22 F1 97"/>
-                <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"
-                           Text="Un rând = o comandă. UDS: 22 F1 90 (la adresa de sus). Cadru brut: 0x370 18 47 22. Pauză: +250. Comentariu: #. La fișiere CSV/TXT se ia primul 0xNNN ca ID și octeții de după ca date."/>
-            </StackPanel>
-        </Border>
 
-        <TextBox x:Name="TxtOut" Grid.Row="2" Margin="0,14,0,0" IsReadOnly="True" TextWrapping="Wrap"
-                 FontFamily="Consolas" FontSize="12.5" VerticalScrollBarVisibility="Auto"
-                 VerticalContentAlignment="Top" Background="#0A0D12" BorderThickness="0" Padding="12"/>
+        <Expander Grid.Row="1" Margin="0,10,0,0" Foreground="{StaticResource TextHi}"
+                  Header="Lot / injecție cadre (CSV, TXT, brut)">
+            <Border Style="{StaticResource Card}" Margin="0,6,0,0">
+                <StackPanel>
+                    <WrapPanel>
+                        <Button x:Name="BtnLoad" Content="Încarcă fișier…" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Load_Click"/>
+                        <Button x:Name="BtnBatch" Content="Trimite lot" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Batch_Click"/>
+                        <TextBlock Text="Pauză (ms):" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtDelay" Width="70" Text="100" FontFamily="Consolas"/>
+                    </WrapPanel>
+                    <TextBox x:Name="TxtBatch" Height="90" MaxHeight="90" Margin="0,8,0,0" AcceptsReturn="True"
+                             FontFamily="Consolas" TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             Text="22 F1 90&#10;22 F1 97"/>
+                    <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Un rând = o comandă. UDS: 22 F1 90 (la adresa de sus). Cadru brut: 0x370 18 47 22. Pauză: +250. Comentariu: #. La fișiere CSV/TXT se ia primul 0xNNN ca ID și octeții de după ca date."/>
+                </StackPanel>
+            </Border>
+        </Expander>
+
+        <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <WrapPanel Margin="0,0,0,4">
+                <TextBlock Text="MONITOR / LOG SESIUNE CAN" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button x:Name="BtnMon" Content="Monitor CAN" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Monitor_Click"/>
+                <Button x:Name="BtnRec" Content="Înregistrează" Style="{StaticResource Ghost}" Margin="0,0,12,0" Click="Record_Click"/>
+                <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center"
+                           Text="Monitorul pornește fără Conectează — doar ascultă bus-ul."/>
+            </WrapPanel>
+
+            <TextBox x:Name="TxtRecPath" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="11"
+                     Margin="0,0,0,6" Background="#0A0D12" BorderThickness="0" Padding="8,4"
+                     Text="Înregistrare: (oprită)"/>
+
+            <TextBox x:Name="TxtOut" Grid.Row="2" MinHeight="240" IsReadOnly="True" TextWrapping="NoWrap"
+                     FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     VerticalContentAlignment="Top" Background="#0A0D12" BorderThickness="0" Padding="12"/>
+        </Grid>
     </Grid>
 </UserControl>
