@@ -70,7 +70,16 @@ client.Select(0x1234);
 var response = client.ReadDtcByStatus();
 Check(response.Positive && DtcCodec.ParseUds(response.Raw).Single() == code, "TCP exchange filters tester, SID and pending response");
 await server;
-
+var lockProc = System.Text.Json.JsonSerializer.Deserialize<BearDoIP.Modules.ProcedureDef>(
+    BearDoIP.Core.Templates.CentralLockUnlock, BearDoIP.Core.DataFiles.Json)!;
+Check(lockProc.Steps.Count(s => s.Kind == "rawframe") == 7, "descuierea are 7 cadre de comanda");
+Check(lockProc.Steps.Count(s => s.Kind == "waitframe") == 2, "descuierea are 2 confirmari de stare");
+Check(lockProc.Problems().All(p => !p.Contains("necunoscut")), "tipurile noi sunt recunoscute");
+var lockProc2 = System.Text.Json.JsonSerializer.Deserialize<BearDoIP.Modules.ProcedureDef>(
+    BearDoIP.Core.Templates.CentralLockLock, BearDoIP.Core.DataFiles.Json)!;
+Check(lockProc2.Steps.Single(s => s.Frame == "0x050B").Data == "00 0B 00 00 08 00 00 00", "incuierea difera la 050B");
+Check(new BearDoIP.Modules.ProcedureDef { Steps = { new BearDoIP.Modules.ProcStep { Type = "rawframe" } } }
+    .Problems().Any(p => p.Contains("ID de cadru")), "cadru fara ID raportat");
 sealed class FilterFailure : IUdsTransport
 {
     public string Name => "Test";
