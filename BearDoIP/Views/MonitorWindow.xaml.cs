@@ -46,51 +46,12 @@ public partial class MonitorWindow : Window
         a();
     }
 
-    private void SetStatus(string text, bool warn)
+private void SetStatus(string text, bool warn)
     {
         LblStatus.Text = text;
         LblStatus.Foreground = warn
             ? System.Windows.Media.Brushes.OrangeRed
-            : (System.Windows.Media.Brush)FindResource("Muted");
-    }
-
-    private void Start_Click(object sender, RoutedEventArgs e)
-    {
-        if (_cts != null) { Stop(); return; }
-        if (_ctx.Session is not { } s) { SetStatus("Neconectat — conectează-te întâi în Expert.", true); return; }
-
-        _cts = new CancellationTokenSource();
-        var ct = _cts.Token;
-        BtnStart.Content = "Oprește";
-        SetStatus("Ascultă canalul…", false);
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                while (!ct.IsCancellationRequested)
-                {
-                    string? why = null;
-                    var n = await s.RunAsync(u =>
-                    {
-                        var r = u.MonitorRaw(OnFrame, 300, ct);
-                        why = u.LastRawError;
-                        return r;
-                    }, ct);
-
-                    if (n < 0)
-                    {
-                        var msg = string.IsNullOrWhiteSpace(why) ? "canalul CAN nu s-a putut deschide" : why!;
-                        Ui(() => { SetStatus("Eroare: " + msg, true); Stop(); });
-                        return;
-                    }
-                    await Task.Delay(30, ct);
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { Ui(() => { SetStatus("Eroare: " + ex.Message, true); Stop(); }); }
-            finally { _cts?.Dispose(); }
-        }, ct);
+            : System.Windows.Media.Brushes.SlateGray;
     }
 
     private void Stop()
