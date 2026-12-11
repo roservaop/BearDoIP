@@ -4,6 +4,7 @@ using System.Windows.Input;
 using BearDoIP.Core;
 using BearDoIP.Modules;
 using BearDoIP.Uds;
+using System.IO;
 
 namespace BearDoIP.Views;
 
@@ -16,6 +17,8 @@ public partial class ExpertView : UserControl, IFeatureView
     };
 
     private readonly DiagContext _ctx;
+    private CancellationTokenSource? _monCts;
+    private string? _monFile;
 
     public ExpertView(DiagContext ctx)
     {
@@ -106,7 +109,88 @@ public partial class ExpertView : UserControl, IFeatureView
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => TxtOut.Clear();
+private void Load_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        { Filter = "Fișiere CAN (*.csv;*.txt;*.log)|*.csv;*.txt;*.log|Toate (*.*)|*.*" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            TxtBatch.Text = File.ReadAllText(dlg.FileName);
+            var parsed = CanFrames.Parse(TxtBatch.Text);
+            Append($"Fișier încărcat: {Path.GetFileName(dlg.FileName)} — {parsed.Count} linii, {parsed.Count(p => p.Error == null)} valide.");
+        }
+        catch (Exception ex) { Append("Citire: " + ex.Message); }
+    }
 
+    private async void Batch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
+        var addr = HexUtil.ParseAddr(TxtAddr.Text);
+        if (addr < 0) { Append("Adresă invalidă."); return; }
+        var lines = CanFrames.Parse(TxtBatch.Text);
+        if (lines.Count == 0) { Append("Nimic de trimis."); return; }
+        var bad = lines.Count(l => l.Error != null);
+        if (bad > 0 && MessageBox.Show($"{bad} linii invalide vor fi sărite. Continui?",
+                "Lot", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        var delay = int.TryParse(TxtDelay.Text, out var d) ? Math.Max(0, d) : 100;
+        BtnBatch.IsEnabled = false;
+        try
+        {
+            Append($"— lot: {lines.Count} linii —");
+            var (sent, failed) = await CanFrames.SendAsync(s, lines, addr, delay, Append, CancellationToken.None);
+            Append($"— lot terminat: {sent} reușite, {failed} eșuate —");
+        }
+        catch (Exception ex) { Append("Lot: " + ex.Message); }
+        finally { BtnBatch.IsEnabled = true; }
+    }
+
+    private void Monitor_Click(object sender, RoutedEventArgs e)
+    {
+        if (_monCts != null) { _monCts.Cancel(); return; }
+        if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
+        _monCts = new CancellationTokenSource();
+        BtnMon.Content = "Oprește monitorul";
+        Append("— monitor CAN pornit —");
+        var ct = _monCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try { await s.RunAsync(u => u.MonitorRaw(OnFrame, 30000, ct), ct); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Dispatcher.InvokeAsync(() => Append("Monitor: " + ex.Message)); }
+            finally { Dispatcher.InvokeAsync(MonitorStopped); }
+        });
+    }
+
+    private void MonitorStopped()
+    {
+        if (_monCts == null) return;
+        _monCts.Dispose();
+        _monCts = null;
+        BtnMon.Content = "Monitor CAN";
+        Append("— monitor oprit —");
+    }
+
+    private void OnFrame(int id, byte[] d)
+    {
+        var line = $"{DateTime.Now:HH:mm:ss.fff}  RX  {id:X3}  {HexUtil.Of(d)}";
+        Dispatcher.InvokeAsync(() =>
+        {
+            Append(line);
+            if (_monFile != null) { try { File.AppendAllText(_monFile, line + "\n"); } catch { } }
+        });
+    }
+
+    private void Record_Click(object sender, RoutedEventArgs e)
+    {
+        if (_monFile != null) { _monFile = null; BtnRec.Content = "Înregistrează"; Append("— înregistrare oprită —"); return; }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        { Filter = "CSV (*.csv)|*.csv|Text (*.txt)|*.txt", FileName = $"can_{DateTime.Now:yyyyMMdd_HHmmss}.csv" };
+        if (dlg.ShowDialog() != true) return;
+        _monFile = dlg.FileName;
+        BtnRec.Content = "Oprește înregistrarea";
+        Append("— înregistrez în " + _monFile + " —");
+    }
     private void Append(string s)
     {
         if (TxtOut.Text.Length > 300_000) TxtOut.Text = TxtOut.Text[^150_000..];
