@@ -200,6 +200,7 @@ private void Load_Click(object sender, RoutedEventArgs e)
     }
     private void Append(string s)
     {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.InvokeAsync(() => Append(s)); return; }
         if (TxtOut.Text.Length > 300_000) TxtOut.Text = TxtOut.Text[^150_000..];
         TxtOut.AppendText(s + "\n");
         TxtOut.ScrollToEnd();
