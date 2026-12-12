@@ -15,7 +15,8 @@ public static class SeedKey
         var priv = Convert.FromHexString(PrivateKeyHex);
         var prehash = SHA512.HashData(seed);
         var sig = new byte[64];
-        Org.BouncyCastle.Math.EC.Rfc8032.Ed25519.SignPrehash(priv, 0, prehash, 0, sig, 0);
+        Org.BouncyCastle.Math.EC.Rfc8032.Ed25519.SignPrehash(
+            priv, 0, prehash, new Org.BouncyCastle.Crypto.Digests.Sha512Digest(), sig, 0);
         return sig;
     }
 
