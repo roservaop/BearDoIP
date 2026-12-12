@@ -73,25 +73,27 @@ public partial class EzsWindow : Window
         return null;
     }
 
-    private void StartRx(DiagSession s, CancellationToken ct)
+   private void StartRx(DiagSession s, CancellationToken ct)
     {
         _ = Task.Run(async () =>
         {
             try
             {
                 while (!ct.IsCancellationRequested)
+                {
                     await s.RunAsync(u => u.MonitorRaw((id, d) =>
                     {
                         ToFile($"RX 0x{id:X3} {HexUtil.Of(d)}");
                         _rx.Enqueue((id, d));
-                    }, 100, ct), ct);
+                    }, 80, ct), ct);
+                    await Task.Delay(20, ct);
+                }
             }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
             catch (Exception ex) { Dispatcher.InvokeAsync(() => Append("Ascultare: " + ex.Message)); }
         }, ct);
     }
-
     private void StartKeepAlive(DiagSession s, CancellationToken ct)
     {
         _ = Task.Run(async () =>
@@ -110,14 +112,18 @@ public partial class EzsWindow : Window
         }, ct);
     }
 
- private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
+private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
     {
-        _rx.Clear();
-        await TxAsync(s, 0x607, new byte[] { 0x10, 0x03 });
-        var f = await WaitFrameAsync(0x587, 3000, ct);
-        if (f == null) { Append("Fără răspuns la 10 03 pe 0x607."); return false; }
-        if (f.Length > 1 && f[1] == 0x50) { Append($"Sesiune acceptată: {HexUtil.Of(f)}"); return true; }
-        Append($"Sesiune refuzată: {HexUtil.Of(f)}");
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            _rx.Clear();
+            await TxAsync(s, 0x607, new byte[] { 0x10, 0x03 });
+            var f = await WaitFrameAsync(0x587, 4000, ct);
+            if (f == null) { Append($"Fără răspuns la 10 03 (încercarea {attempt})."); continue; }
+            if (f.Length > 1 && f[1] == 0x50) { Append($"Sesiune acceptată: {HexUtil.Of(f)}"); return true; }
+            Append($"Sesiune refuzată: {HexUtil.Of(f)}");
+            return false;
+        }
         return false;
     }
 
