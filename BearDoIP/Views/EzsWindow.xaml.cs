@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -11,8 +13,12 @@ namespace BearDoIP.Views;
 public partial class EzsWindow : Window
 {
     private readonly DiagContext _ctx;
+    private readonly ConcurrentQueue<(int id, byte[] d)> _rx = new();
     private CancellationTokenSource? _ezsCts;
+    private Task? _rxTask;
     private MonitorWindow? _monWin;
+    private StreamWriter? _sess;
+    private readonly object _fileLock = new();
 
     public EzsWindow(DiagContext ctx)
     {
@@ -26,49 +32,195 @@ public partial class EzsWindow : Window
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.InvokeAsync(() => Append(s)); return; }
         if (TxtLog.Text.Length > 400_000) TxtLog.Text = TxtLog.Text[^200_000..];
-        TxtLog.AppendText($"{DateTime.Now:HH:mm:ss}  {s}\n");
+        TxtLog.AppendText($"{DateTime.Now:HH:mm:ss.fff}  {s}\n");
         TxtLog.ScrollToEnd();
     }
 
-    private async Task<byte[]?> SendUds(DiagSession s, byte[] req, string label)
+    private void ToFile(string s)
     {
-        Append($"→ {label}: {HexUtil.Of(req)}");
-        var r = await s.RunAsync(u => { u.Select(0x607); return u.Send(req); });
-        var text = r.NoResponse ? "fără răspuns" : r.ToHex();
-        Append($"← {text}");
-        _ctx.Log($"{label}: {HexUtil.Of(req)} → {text}");
-        return r.NoResponse ? null : r.Raw;
+        var w = _sess;
+        if (w == null) return;
+        lock (_fileLock) { try { w.WriteLine($"{DateTime.Now:HH:mm:ss.fff};{s}"); } catch { } }
+    }
+
+    private static byte[] Pad8(byte[] d)
+    {
+        if (d.Length >= 8) return d;
+        var p = new byte[8];
+        d.CopyTo(p, 0);
+        for (int i = d.Length; i < 8; i++) p[i] = 0x55;
+        return p;
+    }
+
+    private async Task TxAsync(DiagSession s, uint id, byte[] data, int delayMs = 12)
+    {
+        var line = $"0x{id:X3} {HexUtil.Of(Pad8(data))}";
+        ToFile($"TX {line}");
+        var lines = CanFrames.Parse(line);
+        await CanFrames.SendAsync(s, lines, 0x607, delayMs, _ => { }, CancellationToken.None);
+    }
+
+    private async Task<byte[]?> WaitFrameAsync(int id, int timeoutMs, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < until)
+        {
+            while (_rx.TryDequeue(out var f))
+            {
+                if (f.id == id) return f.d;
+            }
+            await Task.Delay(8, ct);
+        }
+        return null;
+    }
+
+    private void StartRx(DiagSession s, CancellationToken ct)
+    {
+        _rxTask = Task.Run(async () =>
+        {
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                    await s.RunAsync(u => u.MonitorRaw((id, d) =>
+                    {
+                        ToFile($"RX 0x{id:X3} {HexUtil.Of(d)}");
+                        _rx.Enqueue((id, d));
+                    }, 100, ct), ct);
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { Dispatcher.InvokeAsync(() => Append("Ascultare: " + ex.Message)); }
+        }, ct);
+    }
+
+    private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
+    {
+        _rx.Clear();
+        await TxAsync(s, 0x600, new byte[] { 0x10, 0x03 });
+        var f = await WaitFrameAsync(0x580, 3000, ct);
+        if (f == null) { Append("Fără răspuns la 10 03."); return false; }
+        if (f.Length > 1 && f[1] == 0x50) { Append($"Sesiune acceptată: {HexUtil.Of(f)}"); return true; }
+        Append($"Sesiune refuzată: {HexUtil.Of(f)}");
+        return false;
+    }
+
+    private async Task<byte[]?> SeedAsync(DiagSession s, CancellationToken ct)
+    {
+        _rx.Clear();
+        await TxAsync(s, 0x607, new byte[] { 0x27, 0x39 });
+        var f = await WaitFrameAsync(0x587, 3000, ct);
+
+        while (f != null && f[0] == 0x7F && f.Length > 2 && f[2] == 0x78)
+            f = await WaitFrameAsync(0x587, 5000, ct);
+
+        if (f == null) { Append("Fără răspuns la 27 39."); return null; }
+        if (f[0] == 0x7F) { Append($"Seed refuzat: {HexUtil.Of(f)}"); return null; }
+
+        if ((f[0] & 0xF0) == 0x00)
+        {
+            var len = f[0] & 0x0F;
+            var sf = f[1..(1 + len)];
+            if (sf[0] != 0x67) return null;
+            return sf[2..];
+        }
+
+        if ((f[0] & 0xF0) == 0x10)
+        {
+            var total = ((f[0] & 0x0F) << 8) | f[1];
+            var buf = new List<byte>(total);
+            buf.AddRange(f[2..Math.Min(f.Length, 8)]);
+            await TxAsync(s, 0x607, new byte[] { 0x30, 0x08, 0x00 });
+
+            var expect = 1;
+            var until = DateTime.UtcNow.AddSeconds(6);
+            while (buf.Count < total && DateTime.UtcNow < until)
+            {
+                var cf = await WaitFrameAsync(0x587, 2000, ct);
+                if (cf == null) break;
+                if ((cf[0] & 0xF0) != 0x20) continue;
+                if ((cf[0] & 0x0F) != (expect & 0x0F)) continue;
+                expect++;
+                buf.AddRange(cf[1..]);
+                if (expect % 8 == 0) await TxAsync(s, 0x607, new byte[] { 0x30, 0x08, 0x00 });
+            }
+
+            if (buf.Count < total) { Append($"Seed incomplet: {buf.Count}/{total} octeți."); return null; }
+            var data = buf.Take(total).ToArray();
+            if (data[0] != 0x67) return null;
+            return data[2..];
+        }
+
+        Append($"Răspuns neașteptat: {HexUtil.Of(f)}");
+        return null;
+    }
+
+    private async Task<bool> KeyAsync(DiagSession s, byte[] key, CancellationToken ct)
+    {
+        _rx.Clear();
+        var head = new byte[8];
+        head[0] = 0x10; head[1] = 0x42; head[2] = 0x27; head[3] = 0x3A;
+        key[..4].CopyTo(head, 4);
+        await TxAsync(s, 0x607, head);
+
+        for (int i = 0; i < 8; i++)
+        {
+            var chunk = new byte[8];
+            chunk[0] = (byte)(0x21 + i);
+            key.Skip(4 + i * 7).Take(7).ToArray().CopyTo(chunk, 1);
+            await TxAsync(s, 0x607, chunk);
+        }
+
+        var last = new byte[8];
+        last[0] = 0x29;
+        key.Skip(60).Take(4).ToArray().CopyTo(last, 1);
+        await TxAsync(s, 0x607, last);
+
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < until)
+        {
+            var f = await WaitFrameAsync(0x587, 2000, ct);
+            if (f == null) continue;
+            if (f[0] == 0x7F && f.Length > 2 && f[2] == 0x78) { Append("EZS verifică semnătura…"); continue; }
+            if (f.Length > 2 && f[1] == 0x67 && f[2] == 0x3A) return true;
+            if (f[0] == 0x7F) { Append($"Cheie refuzată: {HexUtil.Of(f)}"); return false; }
+        }
+        Append("Fără confirmare la cheie.");
+        return false;
     }
 
     private async void On_Click(object sender, RoutedEventArgs e)
     {
         if (_ezsCts != null) return;
         if (_ctx.Session is not { } s) { Append("Neconectat — conectează-te în fereastra principală."); return; }
+
         _ezsCts = new CancellationTokenSource();
         var ct = _ezsCts.Token;
         BtnOn.IsEnabled = false;
         BtnOff.IsEnabled = true;
         LblStatus.Text = "Deschid sesiune…";
         LblStatus.Foreground = System.Windows.Media.Brushes.Gray;
+
         try
         {
-            var ses = await SendUds(s, new byte[] { 0x10, 0x03 }, "sesiune extinsă");
-            if (ses is not { Length: > 0 } || ses[0] != 0x50) { Append("Sesiune refuzată."); Off(); return; }
+            Directory.CreateDirectory(DataFiles.Recordings);
+            _sess = new StreamWriter(Path.Combine(DataFiles.Recordings, $"ezs_{DateTime.Now:yyyyMMdd_HHmmss}.csv"), true)
+            { AutoFlush = true };
+            _sess.WriteLine("# BearDoIP sesiune EZS " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
 
-            var seed = await SendUds(s, new byte[] { 0x27, 0x39 }, "cerere seed");
-            if (seed is not { Length: >= 3 } || seed[0] != 0x67) { Append("Seed nu a venit."); Off(); return; }
+            if (ChkRec.IsChecked == true) EnsureMonitor().StartAll();
+            StartRx(s, ct);
 
-            var raw = seed[2..];
-            TxtSeed.Text = HexUtil.Of(raw);
-            var key = SeedKey.Compute(raw);
-            if (key.Length == 0) { Append($"Seed de {raw.Length} octeți — aștept 32."); Off(); return; }
+            if (!await SessionAsync(s, ct)) { Off(); return; }
+
+            var seed = await SeedAsync(s, ct);
+            if (seed is not { Length: 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeți)."); Off(); return; }
+            TxtSeed.Text = HexUtil.Of(seed);
+
+            var key = SeedKey.Compute(seed);
+            if (key.Length != 64) { Append("Cheie necalculată."); Off(); return; }
             TxtKey.Text = HexUtil.Of(key);
 
-            var req = new byte[2 + key.Length];
-            req[0] = 0x27; req[1] = 0x3A;
-            key.CopyTo(req, 2);
-            var kr = await SendUds(s, req, "trimitere cheie");
-            if (kr is not { Length: > 0 } || kr[0] != 0x67) { Append("Cheie respinsă."); Off(); return; }
+            if (!await KeyAsync(s, key, ct)) { Off(); return; }
 
             LblStatus.Text = "CONECTAT — EZS deblocat, sesiune activă";
             LblStatus.Foreground = System.Windows.Media.Brushes.MediumSeaGreen;
@@ -82,7 +234,7 @@ public partial class EzsWindow : Window
                     while (!ct.IsCancellationRequested)
                     {
                         await Task.Delay(2000, ct);
-                        await s.RunAsync(u => { u.Select(0x607); return u.Send(new byte[] { 0x3E, 0x00 }); });
+                        await TxAsync(s, 0x600, new byte[] { 0x3E, 0x00 });
                     }
                 }
                 catch (OperationCanceledException) { }
@@ -100,6 +252,7 @@ public partial class EzsWindow : Window
         var cts = _ezsCts;
         _ezsCts = null;
         if (cts != null) { try { cts.Cancel(); } catch { } }
+        lock (_fileLock) { try { _sess?.Dispose(); } catch { } _sess = null; }
         BtnOn.IsEnabled = true;
         BtnOff.IsEnabled = false;
         LblStatus.Text = "Sesiune EZS închisă";
@@ -110,19 +263,12 @@ public partial class EzsWindow : Window
     private async void Seed_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
-        try
-        {
-            await SendUds(s, new byte[] { 0x10, 0x03 }, "sesiune");
-            var seed = await SendUds(s, new byte[] { 0x27, 0x39 }, "cerere seed");
-            if (seed is not { Length: >= 3 } || seed[0] != 0x67) { Append("Seed nu a venit."); return; }
-            var raw = seed[2..];
-            TxtSeed.Text = HexUtil.Of(raw);
-            var key = SeedKey.Compute(raw);
-            if (key.Length == 0) { Append($"Seed de {raw.Length} octeți — aștept 32."); return; }
-            TxtKeyOut.Text = HexUtil.Of(key);
-            TxtKey.Text = HexUtil.Of(key);
-        }
-        catch (Exception ex) { Append("Seed: " + ex.Message); }
+        var seed = await SeedAsync(s, CancellationToken.None);
+        if (seed is not { Length: 32 }) { Append("Seed invalid."); return; }
+        TxtSeed.Text = HexUtil.Of(seed);
+        var key = SeedKey.Compute(seed);
+        TxtKey.Text = HexUtil.Of(key);
+        TxtKeyOut.Text = HexUtil.Of(key);
     }
 
     private async void Key_Click(object sender, RoutedEventArgs e)
@@ -131,12 +277,8 @@ public partial class EzsWindow : Window
         byte[] key;
         try { key = HexUtil.Parse(TxtKey.Text); }
         catch (FormatException ex) { Append(ex.Message); return; }
-        if (key.Length == 0) { Append("Cheia e goală."); return; }
-        var req = new byte[2 + key.Length];
-        req[0] = 0x27; req[1] = 0x3A;
-        key.CopyTo(req, 2);
-        try { await SendUds(s, req, "trimitere cheie"); }
-        catch (Exception ex) { Append("Cheie: " + ex.Message); }
+        if (key.Length != 64) { Append($"Cheia are {key.Length} octeți, trebuie 64."); return; }
+        await KeyAsync(s, key, CancellationToken.None);
     }
 
     private void Calc_Click(object sender, RoutedEventArgs e)
@@ -193,26 +335,6 @@ public partial class EzsWindow : Window
         BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
         try
         {
-            if (ChkRec.IsChecked == true) EnsureMonitor().StartAll();
-            await SendUds(s, new byte[] { 0x10, 0x03 }, "sesiune 10 03");
-
-            if (ChkSec.IsChecked == true)
-            {
-                var seed = await SendUds(s, new byte[] { 0x27, 0x39 }, "cerere seed");
-                if (seed is { Length: >= 3 } && seed[0] == 0x67)
-                {
-                    var raw = seed[2..];
-                    TxtSeed.Text = HexUtil.Of(raw);
-                    var key = SeedKey.Compute(raw);
-                    if (key.Length == 0) { Append("Seed invalid."); return; }
-                    TxtKey.Text = HexUtil.Of(key);
-                    var req = new byte[2 + key.Length];
-                    req[0] = 0x27; req[1] = 0x3A;
-                    key.CopyTo(req, 2);
-                    await SendUds(s, req, "trimitere cheie");
-                }
-            }
-
             var lines = CanFrames.Parse(seq);
             Append($"— {name}: {lines.Count} cadre —");
             var (sent, failed) = await CanFrames.SendAsync(s, lines, 0x607, 30, Append, CancellationToken.None);
