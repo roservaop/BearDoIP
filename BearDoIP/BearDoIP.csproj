@@ -1,8 +1,5 @@
-<ItemGroup>
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
-  </ItemGroup>
 <Project Sdk="Microsoft.NET.Sdk">
-<ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Tests" />
   </ItemGroup>
   <PropertyGroup>
@@ -26,5 +23,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Catalog/Clasa-A-177.tsv" LogicalName="BearDoIP.PKW177"/>
     <Content Include="Catalog/*.csv" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
   </ItemGroup>
 </Project>
