@@ -110,12 +110,12 @@ public partial class EzsWindow : Window
         }, ct);
     }
 
-    private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
+ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
     {
         _rx.Clear();
-        await TxAsync(s, 0x600, new byte[] { 0x10, 0x03 });
-        var f = await WaitFrameAsync(0x580, 3000, ct);
-        if (f == null) { Append("Fără răspuns la 10 03."); return false; }
+        await TxAsync(s, 0x607, new byte[] { 0x10, 0x03 });
+        var f = await WaitFrameAsync(0x587, 3000, ct);
+        if (f == null) { Append("Fără răspuns la 10 03 pe 0x607."); return false; }
         if (f.Length > 1 && f[1] == 0x50) { Append($"Sesiune acceptată: {HexUtil.Of(f)}"); return true; }
         Append($"Sesiune refuzată: {HexUtil.Of(f)}");
         return false;
