@@ -202,7 +202,26 @@ private void SetStatus(string text, bool warn)
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => _rows.Clear();
+    public void StartAll()
+    {
+        if (_cts == null) Start_Click(this, new RoutedEventArgs());
+        if (_writer == null) AutoRecord();
+    }
 
+    private void AutoRecord()
+    {
+        try
+        {
+            Directory.CreateDirectory(DataFiles.Recordings);
+            var path = Path.Combine(DataFiles.Recordings, $"sess_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            _writer = new StreamWriter(path, true) { AutoFlush = true };
+            _writer.WriteLine($"# BearDoIP sesiune {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            TxtRecPath.Text = "Înregistrare: " + path;
+            BtnRec.Content = "Oprește înreg.";
+            SetStatus("Înregistrez în " + path, false);
+        }
+        catch (Exception ex) { SetStatus("Fișier: " + ex.Message, true); }
+    } 
     private void Filter_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
         var t = TxtFilter.Text.Trim();
