@@ -1,0 +1,84 @@
+<Window x:Class="BearDoIP.Views.EzsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Sesiune EZS — W177" Width="980" Height="720" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Background="#0A0D12" Foreground="{StaticResource TextHi}">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <WrapPanel>
+            <Button x:Name="BtnOn" Content="Conectare directă cu EZS" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="On_Click"/>
+            <Button x:Name="BtnOff" Content="Oprire sesiune" Style="{StaticResource Ghost}" Margin="0,0,12,0" Click="Off_Click" IsEnabled="False"/>
+            <Button x:Name="BtnMon" Content="Monitor CAN" Style="{StaticResource Ghost}" Margin="0,0,12,0" Click="Monitor_Click"/>
+            <CheckBox x:Name="ChkRec" Content="Înregistrează sesiunea" IsChecked="True" VerticalAlignment="Center"/>
+        </WrapPanel>
+
+        <TextBlock x:Name="LblStatus" Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Foreground="Gray" Text="Sesiune EZS închisă"/>
+
+        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,10,0,0">
+            <StackPanel>
+                <TextBlock Text="SECURITATE / ACȚIONARE" Style="{StaticResource Caption}"/>
+                <WrapPanel Margin="0,8,0,0">
+                    <TextBlock Text="Seed:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtSeed" Width="220" FontFamily="Consolas" IsReadOnly="True"/>
+                    <TextBlock Text="Cheie:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                    <TextBox x:Name="TxtKey" Width="300" FontFamily="Consolas"/>
+                    <Button Content="Cere seed" Style="{StaticResource Ghost}" Margin="10,0,6,0" Click="Seed_Click"/>
+                    <Button Content="Trimite cheie" Style="{StaticResource Ghost}" Click="Key_Click"/>
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button x:Name="BtnLock" Content="Închide ușile" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="Lock_Click"/>
+                    <Button x:Name="BtnUnlock" Content="Descuiere uși" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Unlock_Click"/>
+                    <CheckBox x:Name="ChkSec" Content="Cu securitate la acțiune" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center"
+                               Text="Starea pe 0x0307: 11 11 15 încuiat, 22 22 2A descuiat."/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Expander Grid.Row="3" Margin="0,10,0,0" Foreground="{StaticResource TextHi}"
+                  Header="Lot cadre / calculator seed">
+            <Border Style="{StaticResource Card}" Margin="0,6,0,0">
+                <StackPanel>
+                    <WrapPanel>
+                        <Button x:Name="BtnLoad" Content="Încarcă CSV/TXT…" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Load_Click"/>
+                        <Button x:Name="BtnBatch" Content="Trimite lot" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Batch_Click"/>
+                        <TextBlock Text="Pauză (ms):" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtDelay" Width="70" Text="30" FontFamily="Consolas"/>
+                    </WrapPanel>
+                    <TextBox x:Name="TxtBatch" Height="80" MaxHeight="80" Margin="0,8,0,0" AcceptsReturn="True"
+                             FontFamily="Consolas" TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             Text="0x0607 02 10 03&#10;0x0607 02 3E 00"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Text="Seed:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtSeedIn" Width="260" FontFamily="Consolas"/>
+                        <Button Content="Calculează cheia" Style="{StaticResource Ghost}" Margin="8,0,12,0" Click="Calc_Click"/>
+                        <TextBox x:Name="TxtKeyOut" Width="300" FontFamily="Consolas" IsReadOnly="True"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Expander>
+
+        <Grid Grid.Row="4" Margin="0,12,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <WrapPanel Margin="0,0,0,4">
+                <TextBlock Text="LOG SESIUNE" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button Content="Golește" Style="{StaticResource Ghost}" Click="Clear_Click"/>
+            </WrapPanel>
+            <TextBox x:Name="TxtLog" Grid.Row="1" IsReadOnly="True" TextWrapping="NoWrap"
+                     FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto" Background="#0A0D12" BorderThickness="0" Padding="10"/>
+        </Grid>
+    </Grid>
+</Window>
