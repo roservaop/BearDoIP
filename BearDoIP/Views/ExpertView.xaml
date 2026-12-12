@@ -6,10 +6,39 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="SESIUNE EZS / COMENZI (W177)" Style="{StaticResource Caption}"/>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button x:Name="BtnEzsOn" Content="Conectare directă cu EZS" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="EzsOn_Click"/>
+                    <Button x:Name="BtnEzsOff" Content="Oprire sesiune EZS" Style="{StaticResource Ghost}" Margin="0,0,12,0" Click="EzsOff_Click" IsEnabled="False"/>
+                    <TextBlock x:Name="LblEzs" Style="{StaticResource Muted}" VerticalAlignment="Center" Text="Sesiune EZS închisă"/>
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <Button x:Name="BtnLock" Content="Închide ușile" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="Lock_Click"/>
+                    <Button x:Name="BtnUnlock" Content="Descuiere uși" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Unlock_Click"/>
+                    <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center"
+                               Text="Starea pe 0x0307: 11 11 15 încuiat, 22 22 2A descuiat."/>
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <CheckBox x:Name="ChkSec" Content="Cu securitate la acțiune" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <CheckBox x:Name="ChkRec" Content="Înregistrează sesiunea" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="Seed:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtSeed" Width="180" FontFamily="Consolas" IsReadOnly="True"/>
+                    <TextBlock Text="Cheie:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                    <TextBox x:Name="TxtKey" Width="300" FontFamily="Consolas"/>
+                    <Button Content="Cere seed" Style="{StaticResource Ghost}" Margin="10,0,6,0" Click="Seed_Click"/>
+                    <Button Content="Trimite cheie" Style="{StaticResource Ghost}" Click="Key_Click"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource Card}">
             <StackPanel>
                 <WrapPanel>
                     <StackPanel Margin="0,0,10,0">
@@ -22,17 +51,18 @@
                     </StackPanel>
                     <StackPanel Margin="0,0,10,0">
                         <TextBlock Text="CERERE UDS (HEX)" Style="{StaticResource Caption}"/>
-                        <TextBox x:Name="TxtReq" Width="320" Text="22 F1 90" FontFamily="Consolas" KeyDown="TxtReq_KeyDown"/>
+                        <TextBox x:Name="TxtReq" Width="300" Text="22 F1 90" FontFamily="Consolas" KeyDown="TxtReq_KeyDown"/>
                     </StackPanel>
                     <Button x:Name="BtnSend" Content="Trimite" VerticalAlignment="Bottom" Click="Send_Click"/>
-                    <CheckBox x:Name="ChkTrace" Content="Trace complet (tot traficul)" VerticalAlignment="Bottom"
-                              Margin="16,0,0,8"/>
+                    <Button Content="Trimite la EZS" Style="{StaticResource Ghost}" VerticalAlignment="Bottom" Margin="6,0,0,0" Click="SendEzs_Click"/>
+                    <CheckBox x:Name="ChkTrace" Content="Trace complet" VerticalAlignment="Bottom" Margin="16,0,0,8"/>
                 </WrapPanel>
                 <WrapPanel Margin="0,12,0,0">
                     <TextBlock Text="Rapid:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Button Content="10 01" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
                     <Button Content="10 03" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
                     <Button Content="3E 00" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
+                    <Button Content="27 39" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
                     <Button Content="22 F1 90" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
                     <Button Content="22 F1 97" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
                     <Button Content="19 02 FF" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Quick_Click"/>
@@ -40,36 +70,51 @@
                     <Button Content="Salvează trace" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Export_Click"/>
                     <Button Content="Golește" Style="{StaticResource Ghost}" Click="Clear_Click"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Muted}" Margin="0,10,0,0"
-                           Text="Serviciile care scriu (2E, 2F, 31, 11, 14, 27, 28, 85, 34–37, 3D) cer confirmare. Folosește consola pentru a valida DID-uri/RID-uri înainte să le pui într-o procedură."/>
             </StackPanel>
         </Border>
 
-        <Expander Grid.Row="1" Margin="0,10,0,0" Foreground="{StaticResource TextHi}"
-                  Header="Lot / injecție cadre (CSV, TXT, brut)">
+        <Expander Grid.Row="2" Margin="0,10,0,0" Foreground="{StaticResource TextHi}"
+                  Header="Lot / injecție cadre (CSV, TXT, brut) — ca un tester">
             <Border Style="{StaticResource Card}" Margin="0,6,0,0">
                 <StackPanel>
                     <WrapPanel>
                         <Button x:Name="BtnLoad" Content="Încarcă fișier…" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Load_Click"/>
                         <Button x:Name="BtnBatch" Content="Trimite lot" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Batch_Click"/>
                         <TextBlock Text="Pauză (ms):" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="TxtDelay" Width="70" Text="100" FontFamily="Consolas"/>
+                        <TextBox x:Name="TxtDelay" Width="70" Text="30" FontFamily="Consolas"/>
                     </WrapPanel>
                     <TextBox x:Name="TxtBatch" Height="90" MaxHeight="90" Margin="0,8,0,0" AcceptsReturn="True"
                              FontFamily="Consolas" TextWrapping="NoWrap"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                             Text="22 F1 90&#10;22 F1 97"/>
+                             Text="0x0607 02 10 03&#10;0x0607 02 27 39&#10;0x0607 02 3E 00"/>
                     <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"
-                               Text="Un rând = o comandă. UDS: 22 F1 90 (la adresa de sus). Cadru brut: 0x370 18 47 22. Pauză: +250. Comentariu: #. La fișiere CSV/TXT se ia primul 0xNNN ca ID și octeții de după ca date."/>
+                               Text="Un rând = un cadru. ID cu 0x, apoi octeții. Comentariu: #. La CSV/TXT se ia primul 0xNNN ca ID."/>
                 </StackPanel>
             </Border>
         </Expander>
 
-        <Grid Grid.Row="2" Margin="0,14,0,0">
+        <Expander Grid.Row="3" Margin="0,10,0,0" Foreground="{StaticResource TextHi}"
+                  Header="Calculator seed (27 39 / 27 3A)">
+            <Border Style="{StaticResource Card}" Margin="0,6,0,0">
+                <StackPanel>
+                    <WrapPanel>
+                        <TextBlock Text="Seed:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtSeedIn" Width="260" FontFamily="Consolas"/>
+                        <Button Content="Calculează cheia" Style="{StaticResource Ghost}" Margin="8,0,12,0" Click="Calc_Click"/>
+                        <TextBlock Text="Cheie:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtKeyOut" Width="300" FontFamily="Consolas" IsReadOnly="True"/>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Ed25519ph, 32 octeți seed, 64 octeți cheie. Cheia se copiază și în câmpul de sus."/>
+                </StackPanel>
+            </Border>
+        </Expander>
+
+        <Grid Grid.Row="4" Margin="0,14,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <WrapPanel Margin="0,0,0,4">
@@ -77,14 +122,14 @@
                 <Button x:Name="BtnMon" Content="Monitor CAN" Style="{StaticResource Ghost}" Margin="0,0,6,0" Click="Monitor_Click"/>
                 <Button x:Name="BtnRec" Content="Înregistrează" Style="{StaticResource Ghost}" Margin="0,0,12,0" Click="Record_Click"/>
                 <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center"
-                           Text="Monitorul pornește fără Conectează — doar ascultă bus-ul."/>
+                           Text="Monitorul se deschide în fereastră separată."/>
             </WrapPanel>
 
             <TextBox x:Name="TxtRecPath" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="11"
                      Margin="0,0,0,6" Background="#0A0D12" BorderThickness="0" Padding="8,4"
                      Text="Înregistrare: (oprită)"/>
 
-            <TextBox x:Name="TxtOut" Grid.Row="2" MinHeight="240" IsReadOnly="True" TextWrapping="NoWrap"
+            <TextBox x:Name="TxtOut" Grid.Row="2" Height="240" IsReadOnly="True" TextWrapping="NoWrap"
                      FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto"
                      HorizontalScrollBarVisibility="Auto"
                      VerticalContentAlignment="Top" Background="#0A0D12" BorderThickness="0" Padding="12"/>
