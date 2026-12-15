@@ -15,6 +15,7 @@
                 <WrapPanel Margin="0,8,0,0">
                     <Button Content="Deschide sesiunea EZS" Style="{StaticResource Ghost}" Margin="0,0,8,0" Click="Ezs_Click"/>
                     <Button Content="Monitor CAN" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="Monitor_Click"/>
+                    <Button Content="Test identificare E-Class" Style="{StaticResource Ghost}" Margin="0,0,16,0" Click="ClassIdent_Click"/>
                     <CheckBox x:Name="ChkTrace" Content="Trace complet" VerticalAlignment="Center"/>
                 </WrapPanel>
             </StackPanel>
