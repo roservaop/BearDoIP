@@ -9,13 +9,7 @@ public partial class ExpertView : UserControl, IFeatureView
     private readonly DiagContext _ctx;
     private EzsWindow? _ezs;
     private MonitorWindow? _mon;
-    private void ClassIdent_Click(object sender, RoutedEventArgs e)
-    {
-        if (_cid != null) { _cid.Activate(); return; }
-        _cid = new ClassIdentWindow(_ctx);
-        _cid.Closed += (_, _) => _cid = null;
-        _cid.Show();
-    }
+    private ClassIdentWindow? _cid;
 
     public ExpertView(DiagContext ctx)
     {
@@ -59,5 +53,13 @@ public partial class ExpertView : UserControl, IFeatureView
         _mon = new MonitorWindow(_ctx);
         _mon.Closed += (_, _) => _mon = null;
         _mon.Show();
+    }
+
+    private void ClassIdent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cid != null) { _cid.Activate(); return; }
+        _cid = new ClassIdentWindow(_ctx);
+        _cid.Closed += (_, _) => _cid = null;
+        _cid.Show();
     }
 }
