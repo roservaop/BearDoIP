@@ -110,6 +110,74 @@ private void AddDid_Click(object sender, RoutedEventArgs e)
         TxtRate.Text = $"DID {did:X4} adăugat. Pornește citirea.";
         Refresh();
     }
+    private static bool TryHex(string text, out int value) =>
+        int.TryParse(text.Trim().Replace("0x", "").Replace("0X", ""),
+            System.Globalization.NumberStyles.HexNumber, null, out value);
+
+    private async void ScanDids_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ctx.Session is not { } s || Running || CmbEcu.SelectedItem is not EcuInfo ecu) return;
+        if (!TryHex(TxtFrom.Text, out var from) || !TryHex(TxtTo.Text, out var to) || to < from || to - from > 0x800)
+        {
+            TxtRate.Text = "Interval invalid (hex, maximum 2048 DID-uri).";
+            return;
+        }
+
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        Refresh();
+        int found = 0;
+        try
+        {
+            for (int did = from; did <= to; did++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (_params.Any(p => p.Did == did && p.Source == LiveSource.Oem)) continue;
+                var d = await s.RunAsync(u => { u.Select(ecu.Address); return u.ReadDidData(did, 250); }, ct);
+                if (d == null) continue;
+                found++;
+                _params.Add(new LiveParam
+                {
+                    Name = $"DID {did:X4}",
+                    Source = LiveSource.Oem,
+                    Did = did,
+                    Format = "hex",
+                    SourceText = $"DID 22 {did:X4}",
+                });
+                TxtRate.Text = $"Caut… {did:X4} · {found} găsite";
+            }
+            TxtRate.Text = $"Gata: {found} DID-uri răspund pe 0x{ecu.Address:X2}. Bifează ce te interesează și pornește.";
+        }
+        catch (OperationCanceledException) { TxtRate.Text = $"Oprit — {found} DID-uri găsite."; }
+        catch (Exception ex) { _ctx.Log("Căutare DID: " + ex.Message); TxtRate.Text = "Eroare."; }
+        finally { _cts?.Dispose(); _cts = null; Refresh(); }
+    }
+
+    private void AddDid_Click(object sender, RoutedEventArgs e)
+    {
+        var txt = TxtDid.Text.Trim().Replace("0x", "").Replace("0X", "");
+        if (!int.TryParse(txt, System.Globalization.NumberStyles.HexNumber, null, out var did) || did <= 0 || did > 0xFFFF)
+        {
+            TxtRate.Text = "DID invalid — scrie în hex, ex. F190.";
+            return;
+        }
+        if (_params.Any(p => p.Did == did && p.Source == LiveSource.Oem))
+        {
+            TxtRate.Text = $"DID {did:X4} este deja în listă.";
+            return;
+        }
+        _params.Add(new LiveParam
+        {
+            Name = $"DID {did:X4} (brut)",
+            Source = LiveSource.Oem,
+            Did = did,
+            Format = "hex",
+            SourceText = $"DID 22 {did:X4}",
+            Selected = true,
+        });
+        TxtRate.Text = $"DID {did:X4} adăugat. Pornește citirea.";
+        Refresh();
+    }
     private int Interval() =>
         (CmbRate.SelectedItem as ComboBoxItem)?.Tag is string t && int.TryParse(t, out var ms) ? ms : 500;
 
