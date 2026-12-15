@@ -59,41 +59,34 @@ public partial class EzsWindow : Window
         await CanFrames.SendAsync(s, lines, 0x607, delayMs, _ => { }, CancellationToken.None);
     }
 
-    private async Task<byte[]?> WaitFrameAsync(int id, int timeoutMs, CancellationToken ct)
+    private async Task CollectAsync(DiagSession s, int ms, CancellationToken ct)
+    {
+        try
+        {
+            await s.RunAsync(u => u.MonitorRaw((id, d) =>
+            {
+                ToFile($"RX 0x{id:X3} {HexUtil.Of(d)}");
+                _rx.Enqueue((id, d));
+            }, ms, ct), ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { }
+    }
+
+    private async Task<byte[]?> WaitFrameAsync(DiagSession s, int id, int timeoutMs, CancellationToken ct)
     {
         var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (DateTime.UtcNow < until)
         {
             while (_rx.TryDequeue(out var f))
-            {
                 if (f.id == id && !(f.d.Length >= 2 && f.d[1] == 0x7E)) return f.d;
-            }
-            await Task.Delay(8, ct);
+            await CollectAsync(s, 120, ct);
         }
+        while (_rx.TryDequeue(out var f))
+            if (f.id == id) return f.d;
         return null;
     }
 
-   private void StartRx(DiagSession s, CancellationToken ct)
-    {
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                while (!ct.IsCancellationRequested)
-                {
-                    await s.RunAsync(u => u.MonitorRaw((id, d) =>
-                    {
-                        ToFile($"RX 0x{id:X3} {HexUtil.Of(d)}");
-                        _rx.Enqueue((id, d));
-                    }, 80, ct), ct);
-                    await Task.Delay(20, ct);
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (ObjectDisposedException) { }
-            catch (Exception ex) { Dispatcher.InvokeAsync(() => Append("Ascultare: " + ex.Message)); }
-        }, ct);
-    }
     private void StartKeepAlive(DiagSession s, CancellationToken ct)
     {
         _ = Task.Run(async () =>
@@ -112,13 +105,13 @@ public partial class EzsWindow : Window
         }, ct);
     }
 
-private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
+    private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
     {
         for (int attempt = 1; attempt <= 2; attempt++)
         {
             _rx.Clear();
             await TxAsync(s, 0x607, new byte[] { 0x10, 0x03 });
-            var f = await WaitFrameAsync(0x587, 4000, ct);
+            var f = await WaitFrameAsync(s, 0x587, 3000, ct);
             if (f == null) { Append($"Fără răspuns la 10 03 (încercarea {attempt})."); continue; }
             if (f.Length > 1 && f[1] == 0x50) { Append($"Sesiune acceptată: {HexUtil.Of(f)}"); return true; }
             Append($"Sesiune refuzată: {HexUtil.Of(f)}");
@@ -131,10 +124,10 @@ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
     {
         _rx.Clear();
         await TxAsync(s, 0x607, new byte[] { 0x27, 0x39 });
-        var f = await WaitFrameAsync(0x587, 3000, ct);
+        var f = await WaitFrameAsync(s, 0x587, 3000, ct);
 
         while (f != null && f[0] == 0x7F && f.Length > 2 && f[2] == 0x78)
-            f = await WaitFrameAsync(0x587, 5000, ct);
+            f = await WaitFrameAsync(s, 0x587, 5000, ct);
 
         if (f == null) { Append("Fără răspuns la 27 39."); return null; }
         if (f[0] == 0x7F) { Append($"Seed refuzat: {HexUtil.Of(f)}"); return null; }
@@ -158,7 +151,7 @@ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
             var until = DateTime.UtcNow.AddSeconds(6);
             while (buf.Count < total && DateTime.UtcNow < until)
             {
-                var cf = await WaitFrameAsync(0x587, 2000, ct);
+                var cf = await WaitFrameAsync(s, 0x587, 1500, ct);
                 if (cf == null) break;
                 if ((cf[0] & 0xF0) != 0x20) continue;
                 if ((cf[0] & 0x0F) != (expect & 0x0F)) continue;
@@ -185,7 +178,7 @@ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
         key[..4].CopyTo(head, 4);
         await TxAsync(s, 0x607, head);
 
-        var fc = await WaitFrameAsync(0x587, 2500, ct);
+        var fc = await WaitFrameAsync(s, 0x587, 2500, ct);
         if (fc == null || fc[0] != 0x30)
         {
             Append($"Fără FlowControl de la EZS ({(fc == null ? "timeout" : HexUtil.Of(fc))}).");
@@ -212,7 +205,7 @@ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
             }
             if (sent < 8 && blockSize != 0)
             {
-                var next = await WaitFrameAsync(0x587, 2500, ct);
+                var next = await WaitFrameAsync(s, 0x587, 2500, ct);
                 if (next == null || next[0] != 0x30) { Append("FlowControl lipsă la continuare."); return false; }
             }
         }
@@ -225,7 +218,7 @@ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
         var until = DateTime.UtcNow.AddSeconds(10);
         while (DateTime.UtcNow < until)
         {
-            var f = await WaitFrameAsync(0x587, 2000, ct);
+            var f = await WaitFrameAsync(s, 0x587, 1500, ct);
             if (f == null) continue;
             if (f[0] == 0x30) continue;
             if (f[0] == 0x7F && f.Length > 2 && f[2] == 0x78) { Append("EZS verifică semnătura…"); continue; }
@@ -255,10 +248,7 @@ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
             { AutoFlush = true };
             _sess.WriteLine("# BearDoIP sesiune EZS " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
 
-            StartRx(s, ct);
-
             if (!await SessionAsync(s, ct)) { Off(); return; }
-            StartKeepAlive(s, ct);
 
             var seed = await SeedAsync(s, ct);
             if (seed is not { Length: 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeți)."); Off(); return; }
@@ -276,6 +266,8 @@ private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
             LblStatus.Foreground = System.Windows.Media.Brushes.MediumSeaGreen;
             Append("EZS DEBLOCAT. Sesiunea rămâne activă cu tester prezent la 2 s.");
             _ctx.Log("EZS: DEBLOCAT — tester prezent activ");
+
+            StartKeepAlive(s, ct);
         }
         catch (Exception ex) { Append("EZS: " + ex.Message); Off(); }
     }
