@@ -75,7 +75,7 @@ public sealed class VehicleProfile
         Name = "Mercedes-Benz · UDS CAN 29-bit",
         Brand = "Mercedes-Benz",
         Is29 = true,
-        ScanAddresses = Enumerable.Range(0x00, 0x100).Where(a => a != 0xF1 && a != 0x33).ToArray(),
+        ScanAddresses = Enumerable.Range(0x00, 0x300).Where(a => a != 0xF1 && a != 0x33).ToArray(),
         DoipScanAddresses = Enumerable.Range(0x0001, 0xFF).ToArray(),
         ObdEcu = 0x10,
         Wmi = new[] { "WDB", "WDC", "WDD", "WDF", "W1K", "W1N", "W1V", "W1T", "WMX", "4JG", "55S" },
@@ -100,7 +100,7 @@ public sealed class VehicleProfile
         Name = "Generic · OBD/UDS CAN 29-bit",
         Brand = "*",
         Is29 = true,
-        ScanAddresses = Enumerable.Range(0x00, 0x100).Where(a => a != 0xF1 && a != 0x33).ToArray(),
+        ScanAddresses = Enumerable.Range(0x00, 0x300).Where(a => a != 0xF1 && a != 0x33).ToArray(),
         DoipScanAddresses = Enumerable.Range(0x0001, 0xFF).ToArray(),
         ObdEcu = 0x10,
     };
