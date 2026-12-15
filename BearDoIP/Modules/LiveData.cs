@@ -144,12 +144,14 @@ public sealed class LiveDefinitionLibrary
         }
     }
 
-    public IEnumerable<LiveParam> For(string brand, int ecu)
+    public IEnumerable<LiveParam> For(string brand, int ecu, string series = "")
     {
         foreach (var f in _files)
         {
             if (f.Brand != "*" && !f.Brand.Equals(brand, StringComparison.OrdinalIgnoreCase)) continue;
             if (f.Ecu != "*" && HexUtil.ParseAddr(f.Ecu) != ecu) continue;
+            if (f.Series.Length > 0 && series.Length > 0 &&
+                !f.Series.Equals(series, StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var p in f.Params)
             {
                 var did = HexUtil.ParseInt(p.Did);
@@ -185,7 +187,7 @@ public static class LiveCatalog
                 SourceText = src == LiveSource.Obd01 ? $"OBD 01 {pid:X2}" : $"UDS 22 F4{pid:X2}",
             });
         }
-        list.AddRange(ctx.LiveDefs.For(ctx.Profile.Brand, ecu));
+        list.AddRange(ctx.LiveDefs.For(ctx.Profile.Brand, ecu, ctx.Profile.Series));
         return list;
     }
 
