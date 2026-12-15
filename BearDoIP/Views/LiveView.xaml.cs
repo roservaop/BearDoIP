@@ -152,32 +152,7 @@ private void AddDid_Click(object sender, RoutedEventArgs e)
         catch (Exception ex) { _ctx.Log("Căutare DID: " + ex.Message); TxtRate.Text = "Eroare."; }
         finally { _cts?.Dispose(); _cts = null; Refresh(); }
     }
-
-    private void AddDid_Click(object sender, RoutedEventArgs e)
-    {
-        var txt = TxtDid.Text.Trim().Replace("0x", "").Replace("0X", "");
-        if (!int.TryParse(txt, System.Globalization.NumberStyles.HexNumber, null, out var did) || did <= 0 || did > 0xFFFF)
-        {
-            TxtRate.Text = "DID invalid — scrie în hex, ex. F190.";
-            return;
-        }
-        if (_params.Any(p => p.Did == did && p.Source == LiveSource.Oem))
-        {
-            TxtRate.Text = $"DID {did:X4} este deja în listă.";
-            return;
-        }
-        _params.Add(new LiveParam
-        {
-            Name = $"DID {did:X4} (brut)",
-            Source = LiveSource.Oem,
-            Did = did,
-            Format = "hex",
-            SourceText = $"DID 22 {did:X4}",
-            Selected = true,
-        });
-        TxtRate.Text = $"DID {did:X4} adăugat. Pornește citirea.";
-        Refresh();
-    }
+   
     private int Interval() =>
         (CmbRate.SelectedItem as ComboBoxItem)?.Tag is string t && int.TryParse(t, out var ms) ? ms : 500;
 
