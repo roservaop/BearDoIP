@@ -111,11 +111,23 @@ public static class DtcService
         ctx.Log(summary);
     }
 
-    /// <summary>UDS 14 FFFFFF, or OBD 04 if the ECU does not speak UDS.</summary>
+    /// <summary>UDS 14 FFFFFF, or OBD 04 if the ECU does not speak UDS.
+    /// ECUs that want an extended session get one, then it is closed again.</summary>
     public static UdsResponse Clear(UdsClient uds)
     {
         var r = uds.ClearDtc();
         if (r.Positive) return r;
+        if (r.Nrc is 0x7F or 0x11 or 0x22 or 0x33)
+        {
+            var open = uds.DiagnosticSession(3);
+            if (open.Positive)
+            {
+                var again = uds.ClearDtc();
+                uds.DiagnosticSession(1);
+                if (again.Positive) return again;
+                r = again;
+            }
+        }
         if (r.NoResponse || r.Nrc == 0x11)
         {
             var o = uds.Send(new byte[] { 0x04 }, 5000);
