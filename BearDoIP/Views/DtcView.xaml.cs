@@ -60,6 +60,20 @@ public partial class DtcView : UserControl, IFeatureView
 
     private void Stop_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
 
+    private void Add_Click(object sender, RoutedEventArgs e)
+    {
+        var txt = TxtAddr.Text.Trim().Replace("0x", "").Replace("0X", "");
+        if (!int.TryParse(txt, System.Globalization.NumberStyles.HexNumber, null, out var addr) || addr <= 0 || addr > 0x7FF)
+        {
+            TxtProgress.Text = "Adresă invalidă — scrie în hex, ex. 0x58.";
+            return;
+        }
+        if (_ctx.Ecus.Any(x => x.Address == addr)) { TxtProgress.Text = $"0x{addr:X2} este deja în listă."; return; }
+        _ctx.Ecus.Add(new EcuInfo { Address = addr, Name = $"Calculator 0x{addr:X2}", State = "adăugat manual" });
+        TxtProgress.Text = $"0x{addr:X2} adăugat. Apasă „Citește coduri”.";
+        OnShown();
+    }
+
     private async void Read_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session == null || Busy) return;
