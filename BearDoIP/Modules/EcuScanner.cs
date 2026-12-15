@@ -78,4 +78,114 @@ public static class EcuScanner
             if (j.LastError.Length > 0 && pairs.Count == 0) progress.Report(new ScanProgress(72, j.LastError));
         }
 
-        var routes = EcuRoutes.Load(prof.Id, s.Kind == TransportKind.D
+        var routes = EcuRoutes.Load(prof.Id, s.Kind == TransportKind.DoIP, prof.Is29);
+        var candidates = routes.Keys.Concat(s.Kind == TransportKind.DoIP ? prof.DoipScanAddresses : prof.ScanAddresses)
+            .Concat(t is DoipTransport gateway ? new[] { gateway.EntityAddr } : Array.Empty<int>()).Distinct()
+            .Where(a => !found.Contains(a) && !found.Any(f => f > 0xFFFF && (f & 0xFFFF) == a))
+            .ToArray();
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var a = candidates[i];
+            progress.Report(new ScanProgress(5 + i * 70 / Math.Max(1, candidates.Length),
+                $"Caut calculatoare… 0x{a:X2}   (găsite: {found.Count})"));
+            if (!uds.TrySelect(a, log)) continue;
+
+            var r = uds.TesterPresent(Math.Max(t.ProbeTimeoutMs, 250));
+            var present = UdsResponse.IsPresence(r.Raw);
+            if (r.Nrc == 0x11)
+            {
+                // ECU care refuză 3E 00 în sesiunea implicită: încearcă sesiunea extinsă.
+                var open = uds.DiagnosticSession(3);
+                if (open.Positive) { present = true; uds.DiagnosticSession(1); }
+            }
+            if (present || (routes.ContainsKey(a) && uds.ReadDidData(0xF187, 650) is { Length: > 0 })) found.Add(a);
+        }
+
+        var list = new List<EcuInfo>();
+        int k = 0;
+        foreach (var a in found)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress.Report(new ScanProgress(75 + k++ * 25 / Math.Max(1, found.Count), $"Identific {AddrText(a)}…"));
+            if (!uds.TrySelect(a, log))
+            {
+                list.Add(new EcuInfo { Address = a, Name = "Calculator " + AddrText(a), State = "Identificare incompletă" });
+                continue;
+            }
+            // 1) name saved by the user / OEM file  2) ISO F197  3) OBD 09 0A (ECM, TCM…)  4) profile table
+            var name = routes.GetValueOrDefault(a) ?? names.Lookup(prof.Brand, a) ?? "";
+            bool explicitName = !string.IsNullOrWhiteSpace(name);
+            string systemName = "";
+            if (!explicitName)
+            {
+                var data = uds.ReadDidData(0xF197, 800) ?? Array.Empty<byte>();
+                var length = Array.FindLastIndex(data, b => b is not (0 or 0xFF or 0x20)) + 1;
+                if (length > 0 && data.Take(length).All(b => b is >= 0x20 and <= 0x7E))
+                    name = systemName = System.Text.Encoding.ASCII.GetString(data, 0, length).Trim();
+            }
+            if (string.IsNullOrWhiteSpace(name)) name = EcuNameLibrary.ReadObdName(uds) ?? "";
+            if (string.IsNullOrWhiteSpace(name) && prof.EcuNames.TryGetValue(a, out var n)) name = n;
+            if (string.IsNullOrWhiteSpace(name) && s.Kind == TransportKind.J2534 && !prof.Is29 &&
+                MercedesCanReference.Lookup(prof.Id, a) is string label)
+                name = $"{label} (candidat din export CAN)";
+            var part = ReadText(uds, 0xF111);
+            if (string.IsNullOrWhiteSpace(part)) part = ReadText(uds, 0xF187);
+            var e = new EcuInfo
+            {
+                Address = a,
+                HasExplicitName = explicitName,
+                SystemName = systemName,
+                PartNumber = FormatPart(part, prof.Brand),
+                Name = string.IsNullOrWhiteSpace(name) ? "Calculator " + AddrText(a) : name,
+                State = "răspunde",
+            };
+            list.Add(e);
+        }
+        progress.Report(new ScanProgress(100, $"{list.Count} calculatoare găsite"));
+        return list;
+    }
+
+    /// <summary>Mercedes "2139005613" → "A 213 900 56 13"; anything else unchanged.</summary>
+    public static string FormatPart(string raw, string brand)
+    {
+        var d = new string(raw.Where(char.IsDigit).ToArray());
+        if (brand == "Mercedes-Benz" && d.Length == 10 && d.Length == raw.Trim().Length)
+            return $"A {d[..3]} {d[3..6]} {d[6..8]} {d[8..10]}";
+        return raw.Trim();
+    }
+
+    private static string AddrText(int a) => a > 0xFFFF ? $"0x{a >> 16:X3}/0x{a & 0xFFFF:X3}" : $"0x{a:X2}";
+
+    public static string ReadText(UdsClient uds, int did, int timeoutMs = 800)
+    {
+        var d = uds.ReadDidData(did, timeoutMs);
+        return d == null ? "" : HexUtil.TextOrHex(d);
+    }
+
+    public static List<KeyValuePair<string, string>> ReadIdent(UdsClient uds, int ecu)
+    {
+        uds.Select(ecu);
+        var list = new List<KeyValuePair<string, string>>();
+        foreach (var (did, label) in IdentDids)
+        {
+            var v = ReadText(uds, did);
+            if (!string.IsNullOrWhiteSpace(v)) list.Add(new(label, v));
+        }
+        if (list.Count == 0) list.Add(new("Identificare", "Calculatorul nu a răspuns la DID-urile standard."));
+        return list;
+    }
+
+    /// <summary>Ask the found ECUs for the VIN until one answers.</summary>
+    public static string FindVin(UdsClient uds, IEnumerable<EcuInfo> ecus, Action<string> log)
+    {
+        foreach (var e in ecus)
+        {
+            if (!uds.TrySelect(e.Address, log)) continue;
+            var vin = uds.ReadVin();
+            if (vin.Length == 17) return vin;
+        }
+        return "";
+    }
+}
