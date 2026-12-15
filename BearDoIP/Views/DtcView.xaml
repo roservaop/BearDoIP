@@ -14,6 +14,11 @@
                     <TextBlock Text="CODURI DE EROARE" Style="{StaticResource Caption}"/>
                     <TextBlock x:Name="TxtSummary" Text="—" FontSize="18" FontWeight="Bold"/>
                     <TextBlock x:Name="TxtProgress" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <TextBlock Text="Adresă ECU:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtAddr" Width="90" FontFamily="Consolas" Text="0x"/>
+                        <Button Content="Adaugă" Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="Add_Click"/>
+                    </StackPanel>
                 </StackPanel>
                 <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
                     <StackPanel Margin="0,0,10,0">
