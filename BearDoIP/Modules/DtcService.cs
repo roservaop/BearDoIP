@@ -20,6 +20,23 @@ public static class DtcService
             var list = includeInactive ? all : all.Where(d => DtcCodec.IsRelevant(d.Status)).ToList();
             return new DtcReadResult(list, null, false, all.Count, HexUtil.Of(r.Raw.Take(40).ToArray()));
         }
+        if (r.Nrc is 0x7F or 0x11 or 0x22)
+        {
+            // ECU care cere sesiune extinsă pentru coduri: o deschide, reîncearcă o dată, revine.
+            var open = uds.DiagnosticSession(3);
+            if (open.Positive)
+            {
+                var again = uds.ReadDtcByStatus(0xFF);
+                if (again.Positive && DtcCodec.IsUdsReport(again.Raw))
+                {
+                    var all2 = DtcCodec.ParseUds(again.Raw);
+                    var list2 = includeInactive ? all2 : all2.Where(d => DtcCodec.IsRelevant(d.Status)).ToList();
+                    uds.DiagnosticSession(1);
+                    return new DtcReadResult(list2, null, false, all2.Count, HexUtil.Of(again.Raw.Take(40).ToArray()));
+                }
+                r = again;
+            }
+        }
         if (r.NoResponse || r.Nrc == 0x11)
         {
             var o3 = uds.Send(new byte[] { 0x03 }, 1500);
