@@ -17,8 +17,15 @@
                 <Button x:Name="BtnLoad" Content="Încarcă parametri" Style="{StaticResource Ghost}"
                         VerticalAlignment="Bottom" Margin="0,0,16,0" Click="Load_Click"/>
                 <StackPanel Margin="0,0,10,0">
+                    <TextBlock Text="DID (hex)" Style="{StaticResource Caption}"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox x:Name="TxtDid" Width="80" FontFamily="Consolas" Text="F190"/>
+                        <Button Content="Adaugă" Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="AddDid_Click"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Margin="0,0,10,0">
                     <TextBlock Text="CAUTĂ" Style="{StaticResource Caption}"/>
-                    <TextBox x:Name="TxtFilter" Width="170" TextChanged="Filter_Changed"/>
+                    <TextBox x:Name="TxtFilter" Width="150" TextChanged="Filter_Changed"/>
                 </StackPanel>
                 <StackPanel Margin="0,0,16,0">
                     <TextBlock Text="RITM" Style="{StaticResource Caption}"/>
