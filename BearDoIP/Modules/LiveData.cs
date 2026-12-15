@@ -119,6 +119,7 @@ public sealed class LiveDefinitionLibrary
     public sealed class DefFile
     {
         public string Brand { get; set; } = "*";
+        public string Series { get; set; } = "";
         public string Ecu { get; set; } = "*";
         public List<ParamDef> Params { get; set; } = new();
     }
