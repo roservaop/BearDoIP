@@ -12,22 +12,25 @@
             <WrapPanel>
                 <StackPanel Margin="0,0,10,0">
                     <TextBlock Text="CALCULATOR" Style="{StaticResource Caption}"/>
-                    <ComboBox x:Name="CmbEcu" Width="260"/>
+                    <ComboBox x:Name="CmbEcu" Width="240"/>
                 </StackPanel>
                 <Button x:Name="BtnLoad" Content="Încarcă parametri" Style="{StaticResource Ghost}"
-                        VerticalAlignment="Bottom" Margin="0,0,16,0" Click="Load_Click"/>
+                        VerticalAlignment="Bottom" Margin="0,0,14,0" Click="Load_Click"/>
                 <StackPanel Margin="0,0,10,0">
-                    <TextBlock Text="DID (hex)" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="DID / interval DID" Style="{StaticResource Caption}"/>
                     <StackPanel Orientation="Horizontal">
-                        <TextBox x:Name="TxtDid" Width="80" FontFamily="Consolas" Text="F190"/>
-                        <Button Content="Adaugă" Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="AddDid_Click"/>
+                        <TextBox x:Name="TxtDid" Width="62" FontFamily="Consolas" Text="F190"/>
+                        <Button Content="Adaugă" Style="{StaticResource Ghost}" Margin="4,0,0,0" Click="AddDid_Click"/>
+                        <TextBox x:Name="TxtFrom" Width="58" FontFamily="Consolas" Text="F100" Margin="8,0,0,0"/>
+                        <TextBox x:Name="TxtTo" Width="58" FontFamily="Consolas" Text="F1FF" Margin="4,0,0,0"/>
+                        <Button Content="Caută DID-uri" Style="{StaticResource Ghost}" Margin="4,0,0,0" Click="ScanDids_Click"/>
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Margin="0,0,10,0">
                     <TextBlock Text="CAUTĂ" Style="{StaticResource Caption}"/>
-                    <TextBox x:Name="TxtFilter" Width="150" TextChanged="Filter_Changed"/>
+                    <TextBox x:Name="TxtFilter" Width="130" TextChanged="Filter_Changed"/>
                 </StackPanel>
-                <StackPanel Margin="0,0,16,0">
+                <StackPanel Margin="0,0,14,0">
                     <TextBlock Text="RITM" Style="{StaticResource Caption}"/>
                     <ComboBox x:Name="CmbRate" Width="120" SelectedIndex="1">
                         <ComboBoxItem Content="Rapid (200 ms)" Tag="200"/>
@@ -35,7 +38,7 @@
                         <ComboBoxItem Content="Lent (1 s)" Tag="1000"/>
                     </ComboBox>
                 </StackPanel>
-                <CheckBox x:Name="ChkRecord" Content="Înregistrează CSV" VerticalAlignment="Bottom" Margin="0,0,16,8"/>
+                <CheckBox x:Name="ChkRecord" Content="Înregistrează CSV" VerticalAlignment="Bottom" Margin="0,0,14,8"/>
                 <Button x:Name="BtnStart" Content="▶  Pornește" Background="{StaticResource Lime}"
                         VerticalAlignment="Bottom" Click="Start_Click"/>
                 <Button x:Name="BtnStop" Content="■  Oprește" Style="{StaticResource Ghost}" Margin="8,0,0,0"
