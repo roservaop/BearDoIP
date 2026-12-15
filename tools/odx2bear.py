@@ -3,13 +3,13 @@
 """odx2bear — transformă ODX/PDX în JSON-urile citite de BearDoIP.
 
 Produce:
-  valori/mb-<adresa>.json   parametri de valori reale (Documents\\BearDoIP\\valori)
-  coduri/mb-coduri.json     descrieri DTC (Documents\\BearDoIP\\coduri)
-  adrese.txt                nume ECU -> id CAN de cerere/răspuns
+  valori/mb-<serie>-<adresa>.json   parametri de valori reale (Documents\\BearDoIP\\valori)
+  coduri/mb-coduri-<serie>.json     descrieri DTC (Documents\\BearDoIP\\coduri)
+  adrese-<serie>.txt                nume ECU -> id CAN de cerere/răspuns
 
 Utilizare:
-  python odx2bear.py --input "C:\\...\\PKW_COMMON\\dbr" --out ".\iesire"
-  python odx2bear.py --input fisier.odx-d --out ".\iesire"
+  python odx2bear.py --input "E:\\odx_toate\\PKW_COMMON\\dbr\\214" --out "E:\\odx_iesire\\214" --series 214
+  python odx2bear.py --input fisier.odx-d --out ".\iesire" --series 214
 """
 import argparse
 import json
@@ -95,9 +95,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True, help="director sau fișier ODX/PDX")
     ap.add_argument("--out", required=True, help="director de ieșire")
+    ap.add_argument("--series", default="", help="seria de caroserie (ex. 214, 177)")
     ap.add_argument("--ecu", default="", help="filtru pe numele ECU (subșir)")
     ap.add_argument("--brand", default="Mercedes-Benz")
     args = ap.parse_args()
+
+    series = args.series.strip()
+    tag = f"-{series}" if series else ""
 
     odxtools.exceptions.strict_mode = False
     paths = collect_files(args.input) if os.path.isdir(args.input) else [args.input]
@@ -150,30 +154,7 @@ def main():
                         })
 
             if params and rx is not None:
-                fn = os.path.join(args.out, "valori", f"mb-0x{rx:02X}.json")
+                fn = os.path.join(args.out, "valori", f"mb{tag}-0x{rx:02X}.json")
                 with open(fn, "w", encoding="utf-8") as f:
-                    json.dump({"brand": args.brand, "ecu": f"0x{rx:02X}", "params": params},
-                              f, ensure_ascii=False, indent=2)
-                total_val += len(params)
-
-            for dtc_name, dtc in getattr(ecu, "dtcs", {}).items():
-                raw = getattr(dtc, "dtc_id", None)
-                if raw is None:
-                    continue
-                code = f"{raw:X}"
-                text = getattr(dtc, "text", "") or dtc_name
-                coduri[code] = text
-                if len(code) >= 7:
-                    coduri.setdefault(code[:5], text)
-                total_dtc += 1
-
-    with open(os.path.join(args.out, "coduri", "mb-coduri.json"), "w", encoding="utf-8") as f:
-        json.dump({"brand": args.brand, "codes": coduri}, f, ensure_ascii=False, indent=2)
-    with open(os.path.join(args.out, "adrese.txt"), "w", encoding="utf-8") as f:
-        f.write("\n".join(sorted(set(adrese))))
-
-    print(f"gata: {total_val} valori, {total_dtc} coduri, {len(set(adrese))} adrese, {erori} fișiere sărite")
-
-
-if __name__ == "__main__":
-    main()
+                    json.dump({"brand": args.brand, "series": series, "ecu": f"0x{rx:02X}",
+                               "params": params}, f,
