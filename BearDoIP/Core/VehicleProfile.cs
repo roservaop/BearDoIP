@@ -7,6 +7,8 @@ public sealed class VehicleProfile
     public string Name { get; init; } = "";
     public string Brand { get; init; } = "*";
     public bool Is29 { get; init; }
+    /// <summary>Seria de caroserie pentru care valabil profilul (ex. "214"); gol = toate.</summary>
+    public string Series { get; init; } = "";
 
     /// <summary>CAN addresses to probe (29-bit: ECU byte; 11-bit: response id).</summary>
     public int[] ScanAddresses { get; init; } = Array.Empty<int>();
