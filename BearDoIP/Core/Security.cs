@@ -24,6 +24,28 @@ public sealed class NoSecurityProvider : ISecurityProvider
     public byte[]? ComputeKey(int ecuAddress, int level, byte[] seed) => null;
 }
 
+public byte[]? ComputeKey(int ecuAddress, int level, byte[] seed) => null;
+}
+
+/// <summary>
+/// Local provider: nivelul EZS 0x39 folosește Ed25519ph peste un seed de 32 de octeți (vezi
+/// <see cref="SeedKey"/>). Seed-urile de altă lungime sunt refuzate explicit, nu cu o cheie greșită.
+/// </summary>
+public sealed class SeedKeyProvider : ISecurityProvider
+{
+    public string Name => "SeedKey Ed25519ph (EZS 0x39)";
+    public bool IsAuthorized => true;
+
+    public byte[]? ComputeKey(int ecuAddress, int level, byte[] seed)
+    {
+        if (seed.Length != 32) return null;
+        var key = SeedKey.Compute(seed);
+        return key.Length == 64 ? key : null;
+    }
+}
+
+public static class SecurityService
+
 public static class SecurityService
 {
     /// <summary>Generic 0x27 handshake through an authorised provider.</summary>
