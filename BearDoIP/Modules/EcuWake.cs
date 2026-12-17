@@ -7,8 +7,8 @@ namespace BearDoIP.Modules;
 
 /// <summary>
 /// Broadcast wake before a scan. A professional tester does not address sleeping modules one by one:
-/// it broadcasts TesterPresent functionally, then records who answers. The responders are the awake
-/// ECUs, and their address comes straight from the reply id — no guessing.
+/// it broadcasts TesterPresent functionally, then records who answers. Per transport: DoIP uses the
+/// functional entity address and its discovery, CAN uses a raw broadcast frame.
 /// </summary>
 public static class EcuWake
 {
@@ -28,6 +28,26 @@ public static class EcuWake
     {
         var hits = new SortedSet<int>();
         var kind = s.Kind;
+
+        // DoIP: the functional broadcast is the discovery itself.
+        if (s.Transport is DoipTransport d)
+        {
+            progress.Report(new ScanProgress(1, $"DoIP: wake funcțional pe 0x{d.FunctionalAddr:X4}"));
+            for (int i = 0; i < 3; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var r = d.DiscoverEcus(800);
+                    if (r != null) foreach (var a in r) hits.Add(a);
+                }
+                catch (Exception ex) { log($"DoIP wake eșuat: {ex.Message}"); break; }
+                if (ct.WaitHandle.WaitOne(120)) ct.ThrowIfCancellationRequested();
+            }
+            log($"DoIP wake: au răspuns {hits.Count} calculatoare.");
+            return hits.ToList();
+        }
+
         if (kind == TransportKind.J2534 && !prof.Is29 && prof.RawScanTo > prof.RawScanFrom)
         {
             log("Wake: la 11 biți sweep-ul brut trimite deja 3E 00 pe tot intervalul, nu dublez.");
@@ -46,12 +66,12 @@ public static class EcuWake
                 if (s.Transport is J2534Transport j)
                 {
                     j.SendRaw(fid, new byte[] { 0x02, 0x3E, 0x00 });
-                    j.ListenAny((id, d) =>
+                    j.ListenAny((id, dd) =>
                     {
                         if ((id & 0xFFFF0000) != ReplyBase) return;
                         var ecu = (id >> 8) & 0xFF;
-                        if (d.Length >= 2 && d[0] == 0x02 && d[1] == 0x7E) hits.Add(ecu);
-                        else if (d.Length >= 3 && d[0] == 0x03 && d[1] == 0x7F && d[2] == 0x3E) hits.Add(ecu);
+                        if (dd.Length >= 2 && dd[0] == 0x02 && dd[1] == 0x7E) hits.Add(ecu);
+                        else if (dd.Length >= 3 && dd[0] == 0x03 && dd[1] == 0x7F && dd[2] == 0x3E) hits.Add(ecu);
                     }, 120, ct);
                 }
                 else
