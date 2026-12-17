@@ -61,7 +61,11 @@ public static class SecurityService
         var seed = r.Raw[2..];
         if (seed.All(b => b == 0)) { log("Calculatorul este deja deblocat."); return true; }
         var key = provider.ComputeKey(ecu, level, seed);
-        if (key == null) { log("Furnizorul de securitate a refuzat cererea."); return false; }
+        if (key == null)
+        {
+            log($"„{provider.Name}”: fără algoritm pentru seed de {seed.Length} octeți la nivel 0x{level:X2}.");
+            return false;
+        }
         var k = uds.SecurityKey(level, key);
         log(k.Positive ? "Acces securizat acordat." : "Cheie: " + k.Describe());
         return k.Positive;
