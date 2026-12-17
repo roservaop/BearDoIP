@@ -165,10 +165,25 @@ public partial class MainWindow : Window
         TxtIp.Text = list[0].Ip;
     }
 
+    /// <summary>Profil potrivit unui VIN: întâi după serie, apoi după WMI.</summary>
+    private static VehicleProfile? ProfileForVin(string vin)
+    {
+        if (vin.Length < 17) return null;
+        if (VehicleCatalog.Series(vin) is string series &&
+            VehicleProfile.All.FirstOrDefault(p => p.Series == series) is { } bySeries)
+            return bySeries;
+        return VehicleProfile.ByVin(vin);
+    }
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session != null) return;
         var prof = CmbProfile.SelectedItem as VehicleProfile ?? VehicleProfile.MercedesCan11;
+        if (_discoveredVin.TryGetValue(TxtIp.Text.Trim(), out var announced) && ProfileForVin(announced) is { } fromVin)
+        {
+            prof = fromVin;
+            CmbProfile.SelectedItem = fromVin;
+            Log($"Profil ales automat din VIN-ul anunțat: {fromVin.Name}");
+        }
         IUdsTransport t;
         TransportKind kind;
         string? knownVin = null;
@@ -239,6 +254,12 @@ public partial class MainWindow : Window
         }
         if (_ctx.Session != session) return;
         if (_ctx.Vin.Length == 0 && knownVin?.Length == 17) _ctx.Vin = knownVin;
+        if (_ctx.Vin.Length == 17 && ProfileForVin(_ctx.Vin) is { } corrected && corrected.Id != _ctx.Profile?.Id)
+        {
+            _ctx.Profile = corrected;
+            CmbProfile.SelectedItem = corrected;
+            Log($"Profil corectat după VIN: {corrected.Name}");
+        }
         _vbatTimer.Start();
         Vbat_Tick(null, EventArgs.Empty);
     }
