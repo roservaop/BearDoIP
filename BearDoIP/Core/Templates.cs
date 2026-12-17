@@ -9,7 +9,7 @@ internal static class Templates
         // REALE (ODX/CBF, documentație OEM sau trace propriu de pe mașină) și pune "validated": true
         // abia după ce ai testat-o pe vehicul. Procedurile nevalidate cer confirmare suplimentară.
         //
-        // "ecu":   "ask" = alegi calculatorul din listă | "obd" = calculatorul motor | "0x10" = adresă fixă
+        // "ecu":   "ask" | "obd" | "0x10" | "role:Ușă față stânga" (găsit din topologia scanată)
         // "level": 1 = Resetări service | 2 = funcții avansate (vizibile când nivelul 2 e activ)
         //
         // Tipuri de pași:
