@@ -7,11 +7,13 @@ namespace BearDoIP.Modules;
 
 /// <summary>
 /// Broadcast wake before a scan. A professional tester does not address sleeping modules one by one:
-/// it broadcasts TesterPresent functionally so every ECU wakes, then probes. The broadcast id and the
-/// transport depend on the addressing scheme, so this stays data driven and never throws.
+/// it broadcasts TesterPresent functionally, then records who answers. The responders are the awake
+/// ECUs, and their address comes straight from the reply id — no guessing.
 /// </summary>
 public static class EcuWake
 {
+    private const int ReplyBase = 0x18DAF100;   // 29-bit reply ids: 0x18DAF1 | (ECU << 8)
+
     /// <summary>Functional broadcast id per scheme. 0 = the scheme wakes itself another way.</summary>
     public static int FunctionalId(VehicleProfile p, TransportKind kind)
     {
@@ -20,18 +22,20 @@ public static class EcuWake
         return p.RawScanTo > p.RawScanFrom ? 0 : 0x7DF;     // 11-bit: the raw sweep already wakes
     }
 
-    public static void Run(UdsClient uds, DiagSession s, VehicleProfile prof,
+    /// <summary>Wakes the bus and returns every ECU address that answered the broadcast.</summary>
+    public static List<int> Run(UdsClient uds, DiagSession s, VehicleProfile prof,
         IProgress<ScanProgress> progress, CancellationToken ct, Action<string> log)
     {
+        var hits = new SortedSet<int>();
         var kind = s.Kind;
         if (kind == TransportKind.J2534 && !prof.Is29 && prof.RawScanTo > prof.RawScanFrom)
         {
             log("Wake: la 11 biți sweep-ul brut trimite deja 3E 00 pe tot intervalul, nu dublez.");
-            return;
+            return hits.ToList();
         }
 
         var fid = FunctionalId(prof, kind);
-        if (fid == 0) return;
+        if (fid == 0) return hits.ToList();
 
         progress.Report(new ScanProgress(1, $"Fază de wake: 3× 3E 00 funcțional pe 0x{fid:X}"));
         for (int i = 0; i < 3; i++)
@@ -42,6 +46,13 @@ public static class EcuWake
                 if (s.Transport is J2534Transport j)
                 {
                     j.SendRaw(fid, new byte[] { 0x02, 0x3E, 0x00 });
+                    j.ListenAny((id, d) =>
+                    {
+                        if ((id & 0xFFFF0000) != ReplyBase) return;
+                        var ecu = (id >> 8) & 0xFF;
+                        if (d.Length >= 2 && d[0] == 0x02 && d[1] == 0x7E) hits.Add(ecu);
+                        else if (d.Length >= 3 && d[0] == 0x03 && d[1] == 0x7F && d[2] == 0x3E) hits.Add(ecu);
+                    }, 120, ct);
                 }
                 else
                 {
@@ -54,6 +65,7 @@ public static class EcuWake
         }
 
         if (s.Transport is not J2534Transport) uds.ResetTarget();
-        log($"Wake trimis de 3 ori pe 0x{fid:X}, încep sondarea.");
+        log($"Wake trimis de 3 ori pe 0x{fid:X}; au răspuns {hits.Count} calculatoare.");
+        return hits.ToList();
     }
 }
