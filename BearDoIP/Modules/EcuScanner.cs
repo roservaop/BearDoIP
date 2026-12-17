@@ -127,6 +127,9 @@ public static class EcuScanner
                 if (length > 0 && data.Take(length).All(b => b is >= 0x20 and <= 0x7E))
                     name = systemName = System.Text.Encoding.ASCII.GetString(data, 0, length).Trim();
             }
+            var role = EcuRoles.Describe(systemName);
+            if (string.IsNullOrWhiteSpace(name) && role != null)
+                name = $"{role} ({systemName})";
             if (string.IsNullOrWhiteSpace(name)) name = EcuNameLibrary.ReadObdName(uds) ?? "";
             if (string.IsNullOrWhiteSpace(name) && prof.EcuNames.TryGetValue(a, out var n)) name = n;
             if (string.IsNullOrWhiteSpace(name) && s.Kind == TransportKind.J2534 && !prof.Is29 &&
