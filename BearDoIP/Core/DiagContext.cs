@@ -48,7 +48,7 @@ public sealed class DiagContext : ObservableObject
     public EcuNameLibrary EcuNames { get; }
 
     /// <summary>Nivel 3. Replaced by an OEM-authorised provider after the data agreement.</summary>
-    public ISecurityProvider Security { get; set; } = new NoSecurityProvider();
+   public ISecurityProvider Security { get; set; } = new SeedKeyProvider();
 
     /// <summary>Every UDS frame of the current session (for the expert console).</summary>
     public event Action<string>? TraceLine;
