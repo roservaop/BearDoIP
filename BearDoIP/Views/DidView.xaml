@@ -1,0 +1,45 @@
+<UserControl x:Class="BearDoIP.Views.DidView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Explorator DID" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="1" TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,10"
+                   Text="Trimite 22 xx xx pe un interval și păstrează răspunsurile. Contact pus, motor oprit."/>
+
+        <WrapPanel Grid.Row="2" Margin="0,0,0,10">
+            <TextBlock Text="Calculator" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="CmbEcu" Width="240" Margin="0,0,12,0"/>
+            <TextBlock Text="De la" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox x:Name="TxtFrom" Width="70" Text="F180" Margin="0,0,12,0"/>
+            <TextBlock Text="Până la" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox x:Name="TxtTo" Width="70" Text="F1FF" Margin="0,0,12,0"/>
+            <TextBlock Text="Timeout ms" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox x:Name="TxtTimeout" Width="60" Text="150" Margin="0,0,12,0"/>
+            <CheckBox x:Name="ChkOnlyOk" Content="Doar OK" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Button x:Name="BtnStart" Content="Start" Width="90" Click="Start_Click" Margin="0,0,6,0"/>
+            <Button x:Name="BtnStop" Content="Stop" Width="70" Click="Stop_Click" Margin="0,0,6,0"/>
+            <Button x:Name="BtnExport" Content="Export CSV" Width="100" Click="Export_Click"/>
+        </WrapPanel>
+
+        <DataGrid Grid.Row="3" x:Name="GridDid" AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="DID" Binding="{Binding Did}" Width="90"/>
+                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="110"/>
+                <DataGridTextColumn Header="Lungime" Binding="{Binding Length}" Width="80"/>
+                <DataGridTextColumn Header="Date" Binding="{Binding Data}" Width="*"/>
+                <DataGridTextColumn Header="Văzut" Binding="{Binding LastSeen}" Width="90"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="4" x:Name="TxtProgress" Margin="0,8,0,0" Opacity="0.8"/>
+    </Grid>
+</UserControl>
