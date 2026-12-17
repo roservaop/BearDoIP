@@ -31,19 +31,14 @@ public static class EcuScanner
         (0xF151, "OEM 0xF151"),
     };
 
-    /// <summary>Functional wake id used by the OEM tester (29-bit CAN) and the OBD broadcast (11-bit).</summary>
-    public static int FunctionalWakeId(bool is29) => is29 ? 0x18DB33F1 : 0x7DF;
-
     public static List<EcuInfo> Scan(UdsClient uds, DiagSession s, VehicleProfile prof, EcuNameLibrary names,
         IProgress<ScanProgress> progress, CancellationToken ct, Action<string> log)
     {
         var found = new SortedSet<int>();
         var t = s.Transport;
 
-        // The OEM tester does not address sleeping modules one by one: it broadcasts TesterPresent
-        // functionally first, so every ECU wakes up, then probes. Without this only the few always-on
-        // modules answer.
-        Wake(s, prof, progress, ct, log);
+        // Broadcast wake first, exactly like the OEM tester: sleeping modules only answer afterwards.
+        EcuWake.Run(uds, s, prof, progress, ct, log);
 
         if (s.Kind == TransportKind.DoIP)
         {
@@ -99,7 +94,7 @@ public static class EcuScanner
                 $"Caut calculatoare… 0x{a:X2}   (găsite: {found.Count})"));
             if (!uds.TrySelect(a, log)) continue;
 
-            var r = uds.TesterPresent(Math.Max(t.ProbeTimeoutMs, 120));
+            var r = uds.TesterPresent(Math.Max(t.ProbeTimeoutMs, 250));
             var present = UdsResponse.IsPresence(r.Raw);
             if (r.Nrc == 0x11)
             {
@@ -152,27 +147,6 @@ public static class EcuScanner
         }
         progress.Report(new ScanProgress(100, $"{list.Count} calculatoare găsite"));
         return list;
-    }
-
-    /// <summary>
-    /// Broadcast TesterPresent three times with 120 ms spacing, exactly like the OEM tester does
-    /// before it starts addressing modules. Leaves the raw channel open; the first Select closes it.
-    /// </summary>
-    private static void Wake(DiagSession s, VehicleProfile prof, IProgress<ScanProgress> progress,
-        CancellationToken ct, Action<string> log)
-    {
-        if (s.Transport is not J2534Transport j) return;
-        var fid = FunctionalWakeId(prof.Is29);
-        progress.Report(new ScanProgress(1, $"Fază de wake: 3× 3E 00 funcțional pe 0x{fid:X}"));
-        var frame = new byte[] { 0x02, 0x3E, 0x00 };
-        for (int i = 0; i < 3; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            try { j.SendRaw(fid, frame); }
-            catch (Exception ex) { log($"Wake 0x{fid:X} eșuat: {ex.Message}"); return; }
-            if (ct.WaitHandle.WaitOne(120)) ct.ThrowIfCancellationRequested();
-        }
-        log($"Wake trimis de 3 ori pe 0x{fid:X}, încep sondarea.");
     }
 
     /// <summary>Mercedes "2139005613" → "A 213 900 56 13"; anything else unchanged.</summary>
