@@ -82,8 +82,11 @@ public static class EcuScanner
 
         var routes = EcuRoutes.Load(prof.Id, s.Kind == TransportKind.DoIP, prof.Is29);
         var known = prof.Series.Length > 0 ? EcuDatabase.Load(prof.Series) : new Dictionary<int, EcuInfo>();
-        var candidates = known.Keys.Concat(routes.Keys)
-            .Concat(s.Kind == TransportKind.DoIP ? prof.DoipScanAddresses : prof.ScanAddresses)
+        // DoIP: dacă broadcast-ul a produs deja module, sweep-ul orb e doar fallback.
+        var sweep = s.Kind != TransportKind.DoIP || found.Count < 3
+            ? (s.Kind == TransportKind.DoIP ? prof.DoipScanAddresses : prof.ScanAddresses)
+            : Array.Empty<int>();
+        var candidates = known.Keys.Concat(routes.Keys).Concat(sweep)
             .Concat(t is DoipTransport gateway ? new[] { gateway.EntityAddr } : Array.Empty<int>()).Distinct()
             .Where(a => !found.Contains(a) && !found.Any(f => f > 0xFFFF && (f & 0xFFFF) == a))
             .ToArray();
