@@ -158,4 +158,57 @@ internal static class Templates
           "validated": false,
           "ecu": "0x370",
           "description": "Secvență de cadre CAN pe magistrala de confort, cu confirmare de stare. Necesită adaptor J2534 pe CAN 11 biți, 500 kbit/s.",
-          "preconditions": [ "Vehicul staționar
+          "preconditions": [ "Vehicul staționar", "Contact pus", "Adaptor J2534 (nu DoIP)" ],
+          "steps": [
+            { "type": "message", "text": "Se încuie centralizat. Continui?" },
+            { "type": "rawframe", "frame": "0x04AF", "data": "0F 05 00 3F" },
+            { "type": "rawframe", "frame": "0x04BD", "data": "0A" },
+            { "type": "rawframe", "frame": "0x050B", "data": "00 0B 00 00 08 00 00 00" },
+            { "type": "rawframe", "frame": "0x04BD", "data": "02" },
+            { "type": "rawframe", "frame": "0x04D3", "data": "FF 00 00 00 00 00 00 00" },
+            { "type": "rawframe", "frame": "0x02C0", "data": "00 80 65 06 03 00 00 00" },
+            { "type": "rawframe", "frame": "0x03A4", "data": "00 00 00 00 00 00 00 00" },
+            { "type": "waitframe", "frame": "0x0370", "byte": 1, "expect": "11", "timeoutMs": 3000 },
+            { "type": "waitframe", "frame": "0x0307", "byte": 1, "expect": "22 22 2A", "timeoutMs": 3000 }
+          ]
+        }
+        """;
+
+    public const string DtcDefs = """
+        // ȘABLON descrieri coduri OEM — copiază fără "_" în nume.
+        // Cheie: "P0401" (orice sub-tip) sau "P0401-00" (cod + octet tip defect). Are prioritate față de lista generică.
+        {
+          "brand": "Mercedes-Benz",
+          "codes": {
+            "P0401": "Exemplu: debit EGR insuficient",
+            "U0100-87": "Exemplu: lipsă mesaje de la calculatorul motor"
+          }
+        }
+        """;
+
+    public const string EcuNames = """
+        // ȘABLON nume calculatoare — copiază fără "_" în nume, sau folosește „Salvează numele” în aplicație
+        // (scrie automat în nume_<marcă>.json). Cheie: adresa așa cum apare în coloana „Adresă”.
+        {
+          "brand": "Mercedes-Benz",
+          "ecus": {
+            "0x7E0/0x7E8": "Exemplu: CDI – motor",
+            "0x7E1/0x7E9": "Exemplu: VGS – cutie de viteze"
+          }
+        }
+        """;
+
+    public const string Readme = """
+        BEAR DoIP — date editabile
+        ==========================
+        proceduri\     proceduri service (JSON). Vezi _SABLON_procedura.json.
+        valori\        DID-uri OEM pentru Valori reale. Vezi _SABLON_valori.json.
+        coduri\        descrieri coduri de eroare OEM. Vezi _SABLON_coduri.json.
+        calculatoare\  nume calculatoare per adresă (CDI, VGS, ESP…). Vezi _SABLON_calculatoare.json.
+        rapoarte\      rapoartele generate (HTML — se deschid în browser, Ctrl+P → Salvare PDF).
+        inregistrari\  înregistrări valori reale (CSV) și trace UDS (TXT).
+
+        Fișierele care încep cu "_" sunt șabloane și sunt ignorate.
+        După ce modifici un fișier, apasă „Reîncarcă” în ecranul respectiv.
+        """;
+}
