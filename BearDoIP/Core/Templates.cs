@@ -172,7 +172,55 @@ internal static class Templates
           ]
         }
         """;         
+    public const string RoleUnlock = """
+        {
+          "id": "mb_descuiere_pe_roluri",
+          "title": "Descuiere centralizată pe roluri (schelet — de completat)",
+          "category": "Caroserie",
+          "brand": "Mercedes-Benz",
+          "level": 2,
+          "validated": false,
+          "ecu": "role:Ușă față stânga",
+          "description": "Merge pe modulele de uși găsite la scanare, fără adrese scrise de mână. Completează DID-ul sau rutina reală după ce o descoperi cu Exploratorul DID.",
+          "preconditions": [ "Vehicul staționar", "Contact pus", "Topologie scanată înainte" ],
+          "steps": [
+            { "type": "message", "text": "Se descuie centralizat prin modulele de uși. Continui?" },
+            { "type": "testerPresent" },
+            { "type": "session", "value": 3 },
+            { "type": "read", "did": "0xF190", "optional": true },
+            { "type": "write", "did": "0x0000", "data": "01", "optional": true, "note": "de completat: DID descuiere ușă stânga" },
+            { "type": "session", "value": 3, "ecu": "role:Ușă față dreapta" },
+            { "type": "write", "did": "0x0000", "data": "01", "ecu": "role:Ușă față dreapta", "optional": true, "note": "de completat: DID descuiere ușă dreapta" },
+            { "type": "session", "value": 1, "optional": true },
+            { "type": "session", "value": 1, "ecu": "role:Ușă față dreapta", "optional": true }
+          ]
+        }
+        """;
 
+    public const string RoleLock = """
+        {
+          "id": "mb_incuiere_pe_roluri",
+          "title": "Încuiere centralizată pe roluri (schelet — de completat)",
+          "category": "Caroserie",
+          "brand": "Mercedes-Benz",
+          "level": 2,
+          "validated": false,
+          "ecu": "role:Ușă față stânga",
+          "description": "Perechea procedurii de descuiere. Aceiași pași, cu valoarea de încuiere în loc de descuiere.",
+          "preconditions": [ "Vehicul staționar", "Contact pus", "Topologie scanată înainte", "Toate ușile închise" ],
+          "steps": [
+            { "type": "message", "text": "Se încuie centralizat prin modulele de uși. Continui?" },
+            { "type": "testerPresent" },
+            { "type": "session", "value": 3 },
+            { "type": "read", "did": "0xF190", "optional": true },
+            { "type": "write", "did": "0x0000", "data": "00", "optional": true, "note": "de completat: DID încuiere ușă stânga" },
+            { "type": "session", "value": 3, "ecu": "role:Ușă față dreapta" },
+            { "type": "write", "did": "0x0000", "data": "00", "ecu": "role:Ușă față dreapta", "optional": true, "note": "de completat: DID încuiere ușă dreapta" },
+            { "type": "session", "value": 1, "optional": true },
+            { "type": "session", "value": 1, "ecu": "role:Ușă față dreapta", "optional": true }
+          ]
+        }
+        """;
     public const string DtcDefs = """
         // ȘABLON descrieri coduri OEM — copiază fără "_" în nume.
         // Cheie: "P0401" (orice sub-tip) sau "P0401-00" (cod + octet tip defect). Are prioritate față de lista generică.
