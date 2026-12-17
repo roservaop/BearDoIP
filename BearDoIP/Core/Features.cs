@@ -50,7 +50,9 @@ public static class FeatureCatalog
         new Feature("expert", "Consolă expert", "⌨", AccessLevel.Nivel1, true,
             "Cereri UDS manuale și trace complet — pentru dezvoltare și validarea procedurilor.",
             Array.Empty<string>()),
-
+           new Feature("dids", "Explorator DID", "🔎", AccessLevel.Nivel1, true,
+            "Enumeră identificatori de date pe un calculator, pe interval, și salvează răspunsurile. Descriere proprie când fișierele OEM lipsesc.",
+            Array.Empty<string>()),
         // ---------------- NIVEL 2 ----------------
         new Feature("actuators", "Teste actuatori", "🎛", AccessLevel.Nivel2, false,
             "Pornire/oprire componente (ventilatoare, pompe, electrovalve, relee) prin UDS 2F și 31.",
