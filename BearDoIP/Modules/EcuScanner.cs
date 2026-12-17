@@ -37,8 +37,8 @@ public static class EcuScanner
         var found = new SortedSet<int>();
         var t = s.Transport;
 
-        // Broadcast wake first, exactly like the OEM tester: sleeping modules only answer afterwards.
-        EcuWake.Run(uds, s, prof, progress, ct, log);
+        // Broadcast wake first, exactly like the OEM tester. Whoever answers is awake and known.
+        foreach (var a in EcuWake.Run(uds, s, prof, progress, ct, log)) found.Add(a);
 
         if (s.Kind == TransportKind.DoIP)
         {
