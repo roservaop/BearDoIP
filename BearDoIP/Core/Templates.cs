@@ -221,6 +221,25 @@ internal static class Templates
           ]
         }
         """;
+    public const string EzsUnlock = """
+        {
+          "id": "mb_deblocare_ezs",
+          "title": "Deblocare EZS / imobilizator (nivel 0x39)",
+          "category": "Securizat",
+          "brand": "Mercedes-Benz",
+          "level": 3,
+          "validated": false,
+          "ecu": "role:Contact / imobilizator",
+          "description": "Sesiune extinsă, apoi 0x27 0x39 cu cheie calculată automat din seed (Ed25519ph, 32 octeți). Seed-urile de 8 octeți sunt refuzate cu mesaj, fără cheie greșită.",
+          "preconditions": [ "Contact pus", "Vehicul staționar", "Tensiune peste 12 V" ],
+          "steps": [
+            { "type": "message", "text": "Se deschide sesiunea extinsă și se cere accesul securizat pe modulul de contact. Continui?" },
+            { "type": "session", "value": 3 },
+            { "type": "security", "value": 57 },
+            { "type": "read", "did": "0xF190", "optional": true }
+          ]
+        }
+        """;
     public const string DtcDefs = """
         // ȘABLON descrieri coduri OEM — copiază fără "_" în nume.
         // Cheie: "P0401" (orice sub-tip) sau "P0401-00" (cod + octet tip defect). Are prioritate față de lista generică.
