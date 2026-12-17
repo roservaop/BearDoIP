@@ -81,7 +81,9 @@ public static class EcuScanner
         }
 
         var routes = EcuRoutes.Load(prof.Id, s.Kind == TransportKind.DoIP, prof.Is29);
-        var candidates = routes.Keys.Concat(s.Kind == TransportKind.DoIP ? prof.DoipScanAddresses : prof.ScanAddresses)
+        var known = prof.Series.Length > 0 ? EcuDatabase.Load(prof.Series) : new Dictionary<int, EcuInfo>();
+        var candidates = known.Keys.Concat(routes.Keys)
+            .Concat(s.Kind == TransportKind.DoIP ? prof.DoipScanAddresses : prof.ScanAddresses)
             .Concat(t is DoipTransport gateway ? new[] { gateway.EntityAddr } : Array.Empty<int>()).Distinct()
             .Where(a => !found.Contains(a) && !found.Any(f => f > 0xFFFF && (f & 0xFFFF) == a))
             .ToArray();
@@ -116,8 +118,10 @@ public static class EcuScanner
                 list.Add(new EcuInfo { Address = a, Name = "Calculator " + AddrText(a), State = "Identificare incompletă" });
                 continue;
             }
-            // 1) name saved by the user / OEM file  2) ISO F197  3) OBD 09 0A (ECM, TCM…)  4) profile table
-            var name = routes.GetValueOrDefault(a) ?? names.Lookup(prof.Brand, a) ?? "";
+            // 1) name saved by the user / OEM file  2) learned map  3) ISO F197  4) OBD 09 0A  5) profile table
+            var name = routes.GetValueOrDefault(a)
+                       ?? (known.TryGetValue(a, out var kn) ? kn.Name : null)
+                       ?? names.Lookup(prof.Brand, a) ?? "";
             bool explicitName = !string.IsNullOrWhiteSpace(name);
             string systemName = "";
             if (!explicitName)
@@ -148,6 +152,8 @@ public static class EcuScanner
             };
             list.Add(e);
         }
+
+        if (prof.Series.Length > 0) EcuDatabase.Remember(prof.Series, list);
         progress.Report(new ScanProgress(100, $"{list.Count} calculatoare găsite"));
         return list;
     }
