@@ -160,7 +160,17 @@ public static class ProcedureRunner
         {
             ct.ThrowIfCancellationRequested();
             var s = def.Steps[i];
-            var target = string.IsNullOrEmpty(s.Ecu) ? ecu : ResolveEcu(s.Ecu, ctx, ecu);
+            var target = ecu;
+            if (!string.IsNullOrEmpty(s.Ecu))
+            {
+                target = ResolveEcu(s.Ecu, ctx, ecu, log);
+                if (target < 0)
+                {
+                    if (s.Optional) { log($"   calculator „{s.Ecu}” negăsit — pas opțional, continui."); continue; }
+                    log($"■ Calculatorul „{s.Ecu}” nu a fost găsit pe vehicul.");
+                    return false;
+                }
+            }
             uds.Select(target);
             log($"[{i + 1}/{def.Steps.Count}] {s.Describe()}");
             bool ok;
@@ -175,9 +185,23 @@ public static class ProcedureRunner
         return true;
     }
 
-    public static int ResolveEcu(string spec, DiagContext ctx, int fallback)
+  /// <summary>
+    /// Resolves a step target: "obd", "role:&lt;rol&gt;" (din topologia învățată) sau adresă hex.
+    /// Întoarce -1 când se cere un rol care nu există pe vehicul.
+    /// </summary>
+    public static int ResolveEcu(string spec, DiagContext ctx, int fallback, Action<string>? log = null)
     {
         if (spec.Equals("obd", StringComparison.OrdinalIgnoreCase)) return ctx.DefaultEcu().Address;
+        if (spec.StartsWith("role:", StringComparison.OrdinalIgnoreCase))
+        {
+            var role = spec[5..].Trim();
+            var hit = ctx.Ecus.FirstOrDefault(e =>
+                string.Equals(EcuRoles.Describe(e.SystemName), role, StringComparison.OrdinalIgnoreCase) ||
+                e.Name.Contains(role, StringComparison.OrdinalIgnoreCase));
+            if (hit != null) return hit.Address;
+            log?.Invoke($"   niciun calculator pentru rolul „{role}”.");
+            return -1;
+        }
         var v = HexUtil.ParseAddr(spec);
         return v >= 0 ? v : fallback;
     }
