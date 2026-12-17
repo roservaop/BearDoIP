@@ -1,6 +1,7 @@
 using BearDoIP.Core;
 using BearDoIP.Transport;
 using BearDoIP.Transport.J2534;
+using BearDoIP.Uds;
 
 namespace BearDoIP.Modules;
 
