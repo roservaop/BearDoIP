@@ -1,0 +1,79 @@
+namespace BearDoIP.Core;
+
+/// <summary>Procedure templates that address ECUs by role instead of fixed addresses.</summary>
+internal static class ProceduresExtra
+{
+    public const string RoleUnlock = """
+        {
+          "id": "mb_descuiere_pe_roluri",
+          "title": "Descuiere centralizată pe roluri (schelet — de completat)",
+          "category": "Caroserie",
+          "brand": "Mercedes-Benz",
+          "level": 2,
+          "validated": false,
+          "ecu": "role:Ușă față stânga",
+          "description": "Merge pe modulele de uși găsite la scanare, fără adrese scrise de mână. Completează DID-ul sau rutina reală după ce o descoperi cu Exploratorul DID.",
+          "preconditions": [ "Vehicul staționar", "Contact pus", "Topologie scanată înainte" ],
+          "steps": [
+            { "type": "message", "text": "Se descuie centralizat prin modulele de uși. Continui?" },
+            { "type": "session", "value": 3, "ecu": "role:Contact / imobilizator", "optional": true },
+            { "type": "security", "value": 57, "ecu": "role:Contact / imobilizator", "optional": true },
+            { "type": "testerPresent" },
+            { "type": "session", "value": 3 },
+            { "type": "read", "did": "0xF190", "optional": true },
+            { "type": "write", "did": "0x0000", "data": "01", "optional": true, "note": "de completat: DID descuiere ușă stânga" },
+            { "type": "session", "value": 3, "ecu": "role:Ușă față dreapta" },
+            { "type": "write", "did": "0x0000", "data": "01", "ecu": "role:Ușă față dreapta", "optional": true, "note": "de completat: DID descuiere ușă dreapta" },
+            { "type": "session", "value": 1, "optional": true },
+            { "type": "session", "value": 1, "ecu": "role:Ușă față dreapta", "optional": true }
+          ]
+        }
+        """;
+
+    public const string RoleLock = """
+        {
+          "id": "mb_incuiere_pe_roluri",
+          "title": "Încuiere centralizată pe roluri (schelet — de completat)",
+          "category": "Caroserie",
+          "brand": "Mercedes-Benz",
+          "level": 2,
+          "validated": false,
+          "ecu": "role:Ușă față stânga",
+          "description": "Perechea procedurii de descuiere. Aceiași pași, cu valoarea de încuiere în loc de descuiere.",
+          "preconditions": [ "Vehicul staționar", "Contact pus", "Topologie scanată înainte", "Toate ușile închise" ],
+          "steps": [
+            { "type": "message", "text": "Se încuie centralizat prin modulele de uși. Continui?" },
+            { "type": "session", "value": 3, "ecu": "role:Contact / imobilizator", "optional": true },
+            { "type": "security", "value": 57, "ecu": "role:Contact / imobilizator", "optional": true },
+            { "type": "testerPresent" },
+            { "type": "session", "value": 3 },
+            { "type": "read", "did": "0xF190", "optional": true },
+            { "type": "write", "did": "0x0000", "data": "00", "optional": true, "note": "de completat: DID încuiere ușă stânga" },
+            { "type": "session", "value": 3, "ecu": "role:Ușă față dreapta" },
+            { "type": "write", "did": "0x0000", "data": "00", "ecu": "role:Ușă față dreapta", "optional": true, "note": "de completat: DID încuiere ușă dreapta" },
+            { "type": "session", "value": 1, "optional": true },
+            { "type": "session", "value": 1, "ecu": "role:Ușă față dreapta", "optional": true }
+          ]
+        }
+        """;
+
+    public const string EzsUnlock = """
+        {
+          "id": "mb_deblocare_ezs",
+          "title": "Deblocare EZS / imobilizator (nivel 0x39)",
+          "category": "Securizat",
+          "brand": "Mercedes-Benz",
+          "level": 3,
+          "validated": false,
+          "ecu": "role:Contact / imobilizator",
+          "description": "Sesiune extinsă, apoi 0x27 0x39 cu cheie calculată automat din seed (Ed25519ph, 32 octeți). Seed-urile de 8 octeți sunt refuzate cu mesaj, fără cheie greșită.",
+          "preconditions": [ "Contact pus", "Vehicul staționar", "Tensiune peste 12 V" ],
+          "steps": [
+            { "type": "message", "text": "Se deschide sesiunea extinsă și se cere accesul securizat pe modulul de contact. Continui?" },
+            { "type": "session", "value": 3 },
+            { "type": "security", "value": 57 },
+            { "type": "read", "did": "0xF190", "optional": true }
+          ]
+        }
+        """;
+}
