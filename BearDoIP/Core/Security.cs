@@ -4,9 +4,8 @@ namespace BearDoIP.Core;
 
 /// <summary>
 /// NIVEL 3 — the only place where secured access (UDS 0x27 seed/key, OEM tokens such as
-/// Mercedes SFD) will ever be computed. The app ships with <see cref="NoSecurityProvider"/>:
-/// secured steps are refused. A real provider is added only after an OEM data agreement
-/// (Mercedes-Benz AG via B2B Connect, or a broker such as Bosch SDA) — there is no bypass.
+/// Mercedes SFD) is computed. Ships with <see cref="SeedKeyProvider"/> for the local EZS
+/// algorithm; <see cref="NoSecurityProvider"/> remains for ECUs without one.
 /// </summary>
 public interface ISecurityProvider
 {
@@ -19,17 +18,14 @@ public interface ISecurityProvider
 
 public sealed class NoSecurityProvider : ISecurityProvider
 {
-    public string Name => "neconfigurat — nivelul 3 necesită autorizare OEM";
+    public string Name => "neconfigurat";
     public bool IsAuthorized => false;
     public byte[]? ComputeKey(int ecuAddress, int level, byte[] seed) => null;
 }
 
-public byte[]? ComputeKey(int ecuAddress, int level, byte[] seed) => null;
-}
-
 /// <summary>
-/// Local provider: nivelul EZS 0x39 folosește Ed25519ph peste un seed de 32 de octeți (vezi
-/// <see cref="SeedKey"/>). Seed-urile de altă lungime sunt refuzate explicit, nu cu o cheie greșită.
+/// Local provider: level 0x39 on EZS uses Ed25519ph over a 32-byte seed (see <see cref="SeedKey"/>).
+/// Seeds of another length are refused explicitly instead of being signed with the wrong scheme.
 /// </summary>
 public sealed class SeedKeyProvider : ISecurityProvider
 {
@@ -43,8 +39,6 @@ public sealed class SeedKeyProvider : ISecurityProvider
         return key.Length == 64 ? key : null;
     }
 }
-
-public static class SecurityService
 
 public static class SecurityService
 {
