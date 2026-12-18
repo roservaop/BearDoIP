@@ -107,8 +107,34 @@ public sealed class ProcedureDef
                 case "waitframe":
                     if (HexUtil.ParseAddr(s.Frame) < 0) p.Add($"Pasul {n}: ID de cadru lipsă sau invalid.");
                     break;
+                    case "scan":
+                    break;
+                case "didscan":
+                    if (string.IsNullOrWhiteSpace(s.Data) || !s.Data.Contains('-'))
+                        p.Add($"Pasul {n}: interval DID lipsă (ex. F180-F1FF).");
+                    break;
                 case "session": case "testerpresent": case "ecureset": case "cleardtc":
-                case "security": case "delay": case "message":
+                case "security":case "scan":
+            {
+                if (ctx.Session is not { } sess) { log("   fără sesiune."); return false; }
+                var list = EcuScanner.Scan(uds, sess, ctx.Profile, ctx.EcuNames, new Progress<ScanProgress>(), ct, log);
+                ctx.Ecus.Clear();
+                foreach (var e in list) ctx.Ecus.Add(e);
+                log($"   scanare: {list.Count} calculatoare.");
+                return list.Count > 0;
+            }
+            case "didscan":
+            {
+                var parts = (s.Data ?? "").Split('-');
+                if (parts.Length != 2) { log("   interval DID invalid."); return false; }
+                var from = HexUtil.ParseInt(parts[0]);
+                var to = HexUtil.ParseInt(parts[1]);
+                if (from <= 0 || to < from) { log("   interval DID invalid."); return false; }
+                var timeout = s.TimeoutMs is > 0 and <= 2000 ? s.TimeoutMs : 150;
+                var hits = DidScanner.Scan(uds, ecu, from, to, timeout, new Progress<ScanProgress>(), ct, log);
+                DidDatabase.Remember(ctx.Profile?.Series ?? "", ecu, hits);
+                return true;
+            } case "delay": case "message":
                     break;
                 default:
                     p.Add($"Pasul {n}: tip necunoscut „{s.Type}”.");
