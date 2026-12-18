@@ -329,19 +329,35 @@ public partial class MainWindow : Window
         StatusDot.Fill = (Brush)FindResource(brushKey);
     }
 
-    private void Window_Closing(object? sender, CancelEventArgs e)
+   // ------------------------------------------------------------------ log
+    private StreamWriter? _logFile;
+
+    private void StartLogFile()
     {
-        _vbatTimer.Stop();
-        try { _ctx.Session?.Dispose(); } catch { }
+        try
+        {
+            Directory.CreateDirectory(DataFiles.Recordings);
+            var path = Path.Combine(DataFiles.Recordings, $"log_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+            _logFile = new StreamWriter(path, true) { AutoFlush = true };
+            _logFile.WriteLine($"# sesiune {DateTime.Now:yyyy-MM-dd HH:mm:ss} · {_ctx.Profile?.Name} · VIN {_ctx.Vin}");
+        }
+        catch (Exception ex) { _logFile = null; Log("Jurnal: " + ex.Message); }
     }
 
-    // ------------------------------------------------------------------ log
+    private void StopLogFile()
+    {
+        try { _logFile?.WriteLine($"# sfârșit {DateTime.Now:yyyy-MM-dd HH:mm:ss}"); _logFile?.Dispose(); } catch { }
+        _logFile = null;
+    }
+
     public void Log(string msg)
     {
+        var line = $"[{DateTime.Now:HH:mm:ss}] {msg}";
+        try { _logFile?.WriteLine(line); } catch { }
         Dispatcher.InvokeAsync(() =>
         {
             if (TxtLog.Text.Length > 200_000) TxtLog.Text = TxtLog.Text[^100_000..];
-            TxtLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {msg}\n");
+            TxtLog.AppendText(line + "\n");
             TxtLog.ScrollToEnd();
         });
     }
