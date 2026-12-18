@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, string> _discoveredVin = new();
     private readonly DispatcherTimer _vbatTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private List<J2534Registry.Device> _devices = new();
+    private StreamWriter? _logFile;
 
     public MainWindow()
     {
@@ -176,6 +178,7 @@ public partial class MainWindow : Window
             return bySeries;
         return VehicleProfile.ByVin(vin);
     }
+
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session != null) return;
@@ -272,7 +275,6 @@ public partial class MainWindow : Window
         var s = _ctx.Session;
         if (s == null) return;
         _vbatTimer.Stop();
-        StopLogFile();
         _ctx.Session = null; // screens stop their loops on this
         BtnDisconnect.IsEnabled = false;
         await s.CloseAsync();
@@ -333,9 +335,14 @@ public partial class MainWindow : Window
         StatusDot.Fill = (Brush)FindResource(brushKey);
     }
 
-   // ------------------------------------------------------------------ log
-    private StreamWriter? _logFile;
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        StopLogFile();
+        _vbatTimer.Stop();
+        try { _ctx.Session?.Dispose(); } catch { }
+    }
 
+    // ------------------------------------------------------------------ log
     private void StartLogFile()
     {
         try
