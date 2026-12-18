@@ -35,7 +35,17 @@ public static class DidScanner
             else if (r.Nrc is 0x11 or 0x22 or 0x31)
                 hits.Add(new Hit(did, Array.Empty<byte>(), r.Nrc, false));
         }
-
+try
+        {
+            Directory.CreateDirectory(DataFiles.Recordings);
+            var path = Path.Combine(DataFiles.Recordings, $"dids_{address:X2}_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            using var w = new StreamWriter(path);
+            w.WriteLine("DID,Stare,Lungime,Date");
+            foreach (var h in hits)
+                w.WriteLine($"0x{h.Did:X4},{(h.Ok ? "OK" : $"NRC 0x{h.Nrc:X2}")},{h.Data.Length},{Convert.ToHexString(h.Data)}");
+            log("   export: " + path);
+        }
+        catch { }
         log($"0x{address:X2}: {hits.Count(h => h.Ok)} DID-uri cu răspuns din {total} încercate.");
         return hits;
     }
