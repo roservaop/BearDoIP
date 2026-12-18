@@ -60,6 +60,7 @@ internal static class ProceduresExtra
     public const string EzsUnlock = """
         {
           "id": "mb_deblocare_ezs",
+          "WriteIfMissing(Path.Combine(Procedures, "protocol_test_complet.json"), ProceduresExtra.Protocol);
           "title": "Deblocare EZS / imobilizator (nivel 0x39)",
           "category": "Securizat",
           "brand": "Mercedes-Benz",
@@ -76,4 +77,28 @@ internal static class ProceduresExtra
           ]
         }
         """;
-}
+public const string Protocol = """
+        {
+          "id": "protocol_test_complet",
+          "title": "Protocol de test: scanare, DID, deblocare, export",
+          "category": "Protocol",
+          "brand": "Mercedes-Benz",
+          "level": 2,
+          "validated": false,
+          "ecu": "ask",
+          "description": "Rulează tot lanțul dintr-un buton: scanare topologie, DID pe contact, deblocare EZS, DID pe uși. Jurnalul și CSV-urile se scriu automat în Documents\\BearDoIP\\inregistrari.",
+          "preconditions": [ "Motor oprit", "Contact pus", "Xentry închis", "O ușă deschisă" ],
+          "steps": [
+            { "type": "message", "text": "Se rulează protocolul complet de test. Contact pus, motor oprit. Continui?" },
+            { "type": "scan" },
+            { "type": "session", "value": 3, "ecu": "role:Contact / imobilizator", "optional": true },
+            { "type": "didscan", "data": "F180-F1FF", "ecu": "role:Contact / imobilizator", "optional": true },
+            { "type": "security", "value": 57, "ecu": "role:Contact / imobilizator", "optional": true },
+            { "type": "didscan", "data": "F180-F1FF", "ecu": "role:Ușă față stânga", "optional": true },
+            { "type": "didscan", "data": "0200-02FF", "ecu": "role:Ușă față stânga", "optional": true },
+            { "type": "didscan", "data": "F180-F1FF", "ecu": "role:Ușă față dreapta", "optional": true },
+            { "type": "didscan", "data": "0200-02FF", "ecu": "role:Ușă față dreapta", "optional": true }
+          ]
+        }
+        """;
+    }
