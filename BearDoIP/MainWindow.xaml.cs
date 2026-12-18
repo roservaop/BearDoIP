@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _ctx = new DiagContext(Log);
         _ctx.PropertyChanged += Ctx_PropertyChanged;
+        _ctx.TraceLine += l => { try { _logFile?.WriteLine("  · " + l); } catch { } };
         _vbatTimer.Tick += Vbat_Tick;
 
         var ver = typeof(MainWindow).Assembly.GetName().Version;
@@ -238,6 +239,7 @@ public partial class MainWindow : Window
         _ctx.Vin = "";
         _ctx.Session = session;
         SetConnectedUi(true);
+        StartLogFile();
         Log("Conectat.");
         if (t is DoipTransport dt) Log($"DoIP: routing activation OK, gateway 0x{dt.EntityAddr:X4}.");
 
@@ -270,9 +272,11 @@ public partial class MainWindow : Window
         var s = _ctx.Session;
         if (s == null) return;
         _vbatTimer.Stop();
+        StopLogFile();
         _ctx.Session = null; // screens stop their loops on this
         BtnDisconnect.IsEnabled = false;
         await s.CloseAsync();
+        StopLogFile();
         SetConnectedUi(false);
         TxtVbat.Text = "—";
         Log("Deconectat.");
