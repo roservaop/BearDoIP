@@ -27,7 +27,7 @@ public sealed class ProcStep
 
     /// <summary>Steps that change something in the vehicle.</summary>
     [JsonIgnore] public bool Writes => Kind is "write" or "routine" or "routineresult" or "ecureset"
-        or "cleardtc" or "raw" or "security"or "cleardtc" or "raw" or "security" or "rawframe";
+        or "cleardtc" or "raw" or "security" or "rawframe";
 
     public string Describe()
     {
@@ -41,10 +41,12 @@ public sealed class ProcStep
             "routineresult" => $"Așteptare rezultat rutină {Rid}",
             "ecureset" => $"Reset calculator 0x{Value:X2}",
             "cleardtc" => "Ștergere coduri",
-            "security" => $"Acces securizat nivel {Value} (NIVEL 3)",
+            "security" => $"Acces securizat nivel {Value}",
             "raw" => $"Cerere brută {Data}",
             "rawframe" => $"Cadru CAN {Frame} = {Data}",
             "waitframe" => $"Aștept cadru {Frame}" + (string.IsNullOrEmpty(Expect) ? "" : $" cu {Expect} la octetul {Byte}"),
+            "scan" => "Scanare topologie",
+            "didscan" => $"Enumerare DID {Data}",
             "delay" => $"Pauză {Ms} ms",
             "message" => $"Mesaj: {Text}",
             _ => $"Pas necunoscut „{Type}”",
@@ -100,41 +102,25 @@ public sealed class ProcedureDef
                 case "raw":
                     if (string.IsNullOrWhiteSpace(s.Data)) p.Add($"Pasul {n}: cerere brută goală.");
                     break;
-                    case "rawframe":
+                case "rawframe":
                     if (HexUtil.ParseAddr(s.Frame) < 0) p.Add($"Pasul {n}: ID de cadru lipsă sau invalid.");
                     if (string.IsNullOrWhiteSpace(s.Data)) p.Add($"Pasul {n}: date de cadru lipsă.");
                     break;
                 case "waitframe":
                     if (HexUtil.ParseAddr(s.Frame) < 0) p.Add($"Pasul {n}: ID de cadru lipsă sau invalid.");
                     break;
-                    case "scan":
-                    break;
                 case "didscan":
                     if (string.IsNullOrWhiteSpace(s.Data) || !s.Data.Contains('-'))
                         p.Add($"Pasul {n}: interval DID lipsă (ex. F180-F1FF).");
                     break;
-                case "session": case "testerpresent": case "ecureset": case "cleardtc":
-                case "security":case "scan":
-            {
-                if (ctx.Session is not { } sess) { log("   fără sesiune."); return false; }
-                var list = EcuScanner.Scan(uds, sess, ctx.Profile, ctx.EcuNames, new Progress<ScanProgress>(), ct, log);
-                ctx.Ecus.Clear();
-                foreach (var e in list) ctx.Ecus.Add(e);
-                log($"   scanare: {list.Count} calculatoare.");
-                return list.Count > 0;
-            }
-            case "didscan":
-            {
-                var parts = (s.Data ?? "").Split('-');
-                if (parts.Length != 2) { log("   interval DID invalid."); return false; }
-                var from = HexUtil.ParseInt(parts[0]);
-                var to = HexUtil.ParseInt(parts[1]);
-                if (from <= 0 || to < from) { log("   interval DID invalid."); return false; }
-                var timeout = s.TimeoutMs is > 0 and <= 2000 ? s.TimeoutMs : 150;
-                var hits = DidScanner.Scan(uds, ecu, from, to, timeout, new Progress<ScanProgress>(), ct, log);
-                DidDatabase.Remember(ctx.Profile?.Series ?? "", ecu, hits);
-                return true;
-            } case "delay": case "message":
+                case "scan":
+                case "session":
+                case "testerpresent":
+                case "ecureset":
+                case "cleardtc":
+                case "security":
+                case "delay":
+                case "message":
                     break;
                 default:
                     p.Add($"Pasul {n}: tip necunoscut „{s.Type}”.");
@@ -211,7 +197,7 @@ public static class ProcedureRunner
         return true;
     }
 
-  /// <summary>
+    /// <summary>
     /// Resolves a step target: "obd", "role:&lt;rol&gt;" (din topologia învățată) sau adresă hex.
     /// Întoarce -1 când se cere un rol care nu există pe vehicul.
     /// </summary>
@@ -301,7 +287,7 @@ public static class ProcedureRunner
                 if (!Report(r, log)) return false;
                 return Expect(r.Raw.Length > 1 ? r.Raw[1..] : Array.Empty<byte>(), s.Expect, log);
             }
-                case "rawframe":
+            case "rawframe":
             {
                 var fid = HexUtil.ParseAddr(s.Frame);
                 if (fid < 0) { log("   ID de cadru invalid."); return false; }
@@ -318,6 +304,27 @@ public static class ProcedureRunner
                 { log("   cadru confirmat."); return true; }
                 log("   cadru neconfirmat" + (uds.LastRawError.Length > 0 ? " — " + uds.LastRawError : ""));
                 return false;
+            }
+            case "scan":
+            {
+                if (ctx.Session is not { } sess) { log("   fără sesiune."); return false; }
+                var list = EcuScanner.Scan(uds, sess, ctx.Profile, ctx.EcuNames, new Progress<ScanProgress>(), ct, log);
+                ctx.Ecus.Clear();
+                foreach (var e in list) ctx.Ecus.Add(e);
+                log($"   scanare: {list.Count} calculatoare.");
+                return list.Count > 0;
+            }
+            case "didscan":
+            {
+                var parts = (s.Data ?? "").Split('-');
+                if (parts.Length != 2) { log("   interval DID invalid."); return false; }
+                var from = HexUtil.ParseInt(parts[0]);
+                var to = HexUtil.ParseInt(parts[1]);
+                if (from <= 0 || to < from) { log("   interval DID invalid."); return false; }
+                var timeout = s.TimeoutMs is > 0 and <= 2000 ? s.TimeoutMs : 150;
+                var hits = DidScanner.Scan(uds, ecu, from, to, timeout, new Progress<ScanProgress>(), ct, log);
+                DidDatabase.Remember(ctx.Profile?.Series ?? "", ecu, hits);
+                return true;
             }
             case "delay":
                 ct.WaitHandle.WaitOne(Math.Max(0, s.Ms));
