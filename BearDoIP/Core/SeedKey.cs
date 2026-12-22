@@ -4,74 +4,116 @@ using System.Text;
 
 namespace BearDoIP.Core;
 
-/// <summary>SecurityAccess 27 39 / 27 3A — Ed25519ph: seed 32 octeți, cheie 64 octeți.</summary>
+/// <summary>SecurityAccess 27 39 / 27 3A pe EZS167 — Ed25519ph: seed 32 octeți, cheie 64 octeți.</summary>
 public static class SeedKey
 {
-    private const string PrivateKeyHex = "E8D05A7F55C12BCC9FA323CD8548BBAEF8916A14535AA9CE9669815C9FE27007";
+    /// <summary>Cheie privată EZS167, nivel 0x39 (57).</summary>
+    public const string PrivateKeyHex = "E8D05A7F55C12BCC9FA323CD8548BBAEF8916A14535AA9CE9669815C9FE27007";
 
-    /// <summary>Pereche reală din trace-ul pe 907 (handshake 1) — folosită la autotest.</summary>
-    public const string TestSeedHex = "8F4AA10529013327EBC5DD0D0BFFDB9B370F0ACEDE167FE5B1C7A289E16B24EE";
-    public const string TestKeyHex = "CF8CF8A6C5A4F48C23CA575AA539569B77AE27D8DC6706BF4B0B3F6CCB4247AB3A70980EEC616365C4F8554841F950E19B035516183333ECC10CBFE5BABD6E0A";
+    /// <summary>Pereche reală din trace-ul pe 907, acceptată de EZS cu 67 3A — vector de autotest.</summary>
+    public const string TestSeedHex = "8C9360E24EC169AC429602011E4DDE4F477060F6C4055423652D6B888B83CCE0";
+    public const string TestKeyHex  = "CF1148393BB6AE889AB5FC5AC019861340611CBD5F5D705A6B94C852648537180D89FBBC05E7BB9E84B96987EBA119BC037CF1411D5A9B2A834BAC15B577E90F";
 
     private static readonly BigInteger P = BigInteger.Pow(2, 255) - 19;
     private static readonly BigInteger L = BigInteger.Pow(2, 252) +
         BigInteger.Parse("27742317777372353535851937790883648493");
-    private static readonly BigInteger D = Mod(-121665 * Inv(121666));
-    private static readonly (BigInteger X, BigInteger Y) Base = (
-        BigInteger.Parse("15112221349535400772501151409588531511454012693041857206046113283949847762202"),
-        BigInteger.Parse("46316835694926478169428394003475163141307993866256225615783033603165251855960"));
+    private static readonly BigInteger D2 = Mod(2 * Mod(-121665 * Inv(121666)));
+    private static readonly BigInteger BX =
+        BigInteger.Parse("15112221349535400772501151409588531511454012693041857206046113283949847762202");
+    private static readonly BigInteger BY =
+        BigInteger.Parse("46316835694926478169428394003475163141307993866256225615783033603165251855960");
+    private static readonly Pt Base = new(BX, BY, BigInteger.One, Mod(BX * BY));
+    private static readonly byte[] Dom = BuildDom();
 
-    private static BigInteger Mod(BigInteger v) { var r = v % P; return r.Sign < 0 ? r + P : r; }
-    private static BigInteger ModL(BigInteger v) { var r = v % L; return r.Sign < 0 ? r + L : r; }
-    private static BigInteger Inv(BigInteger v) => BigInteger.ModPow(Mod(v), P - 2, P);
-    private static BigInteger FromLe(byte[] b) => new(b, true, false);
+    private readonly record struct Pt(BigInteger X, BigInteger Y, BigInteger Z, BigInteger T);
 
-    private static (BigInteger X, BigInteger Y) Add((BigInteger X, BigInteger Y) a, (BigInteger X, BigInteger Y) b)
+    private static byte[] BuildDom()
     {
-        var t = Mod(D * a.X % P * b.X % P * a.Y % P * b.Y);
-        var x = Mod((a.X * b.Y + b.X * a.Y) % P * Inv(1 + t) % P);
-        var y = Mod((a.Y * b.Y + a.X * b.X) % P * Inv(1 - t) % P);
-        return (x, y);
+        var text = Encoding.ASCII.GetBytes("SigEd25519 no Ed25519 collisions");
+        var res = new byte[text.Length + 2];
+        Buffer.BlockCopy(text, 0, res, 0, text.Length);
+        res[text.Length] = 1;
+        res[text.Length + 1] = 0;
+        return res;
     }
 
-    private static (BigInteger X, BigInteger Y) Mul(BigInteger s, (BigInteger X, BigInteger Y) p)
+    private static BigInteger Mod(BigInteger v)
     {
-        var q = (X: BigInteger.Zero, Y: BigInteger.One);
-        while (s > 0)
+        var r = v % P;
+        return r.Sign < 0 ? r + P : r;
+    }
+
+    private static BigInteger Inv(BigInteger v) => BigInteger.ModPow(Mod(v), P - 2, P);
+
+    private static BigInteger FromLe(byte[] b) => new(b, isUnsigned: true, isBigEndian: false);
+
+    private static byte[] ToLe32(BigInteger v)
+    {
+        var raw = v.ToByteArray(isUnsigned: true, isBigEndian: false);
+        var res = new byte[32];
+        for (var i = 0; i < raw.Length && i < 32; i++) res[i] = raw[i];
+        return res;
+    }
+
+    private static Pt Add(Pt p, Pt q)
+    {
+        var a = Mod((p.Y - p.X) * (q.Y - q.X));
+        var b = Mod((p.Y + p.X) * (q.Y + q.X));
+        var c = Mod(p.T * D2 * q.T);
+        var d = Mod(2 * p.Z * q.Z);
+        var e = b - a;
+        var f = d - c;
+        var g = d + c;
+        var h = b + a;
+        return new Pt(Mod(e * f), Mod(g * h), Mod(f * g), Mod(e * h));
+    }
+
+    private static Pt Dbl(Pt p)
+    {
+        var a = Mod(p.X * p.X);
+        var b = Mod(p.Y * p.Y);
+        var c = Mod(2 * p.Z * p.Z);
+        var d = Mod(-a);
+        var sum = Mod(p.X + p.Y);
+        var e = Mod(sum * sum - a - b);
+        var g = Mod(d + b);
+        var f = Mod(g - c);
+        var h = Mod(d - b);
+        return new Pt(Mod(e * f), Mod(g * h), Mod(f * g), Mod(e * h));
+    }
+
+    private static Pt Mul(BigInteger s, Pt p)
+    {
+        var q = new Pt(BigInteger.Zero, BigInteger.One, BigInteger.One, BigInteger.Zero);
+        while (s > BigInteger.Zero)
         {
             if (!s.IsEven) q = Add(q, p);
-            p = Add(p, p);
+            p = Dbl(p);
             s >>= 1;
         }
         return q;
     }
 
-    private static byte[] Encode((BigInteger X, BigInteger Y) p)
+    private static byte[] Encode(Pt p)
     {
-        var v = p.Y | ((p.X & 1) << 255);
-        var raw = v.ToByteArray(true, false);
-        var outp = new byte[32];
-        Array.Copy(raw, outp, Math.Min(32, raw.Length));
-        return outp;
+        var z = Inv(p.Z);
+        var x = Mod(p.X * z);
+        var y = Mod(p.Y * z);
+        return ToLe32(y | ((x & BigInteger.One) << 255));
     }
 
-    private static byte[] Dom()
+    private static byte[] Concat(params byte[][] parts)
     {
-        var prefix = Encoding.ASCII.GetBytes("SigEd25519 no Ed25519 collisions");
-        var dom = new byte[prefix.Length + 2];
-        Array.Copy(prefix, dom, prefix.Length);
-        dom[^2] = 1;
-        dom[^1] = 0;
-        return dom;
-    }
-
-    private static byte[] Join(params byte[][] parts)
-    {
-        var len = parts.Sum(p => p.Length);
-        var outp = new byte[len];
-        var off = 0;
-        foreach (var p in parts) { Array.Copy(p, 0, outp, off, p.Length); off += p.Length; }
-        return outp;
+        var total = 0;
+        foreach (var part in parts) total += part.Length;
+        var res = new byte[total];
+        var offset = 0;
+        foreach (var part in parts)
+        {
+            Buffer.BlockCopy(part, 0, res, offset, part.Length);
+            offset += part.Length;
+        }
+        return res;
     }
 
     /// <summary>Semnătură Ed25519ph peste seed-ul de 32 octeți. Întoarce 64 octeți sau gol.</summary>
@@ -79,31 +121,21 @@ public static class SeedKey
     {
         if (seed.Length != 32) return Array.Empty<byte>();
 
-        var h = SHA512.HashData(Convert.FromHexString(PrivateKeyHex));
-        var a = FromLe(h[..32]);
-        a &= (BigInteger.One << 254) - 8;
-        a |= BigInteger.One << 254;
-        var prefix = h[32..];
+        var priv = Convert.FromHexString(PrivateKeyHex);
+        var h = SHA512.HashData(priv);
+
+        var scalar = new byte[32];
+        Buffer.BlockCopy(h, 0, scalar, 0, 32);
+        scalar[0] &= 0xF8;
+        scalar[31] &= 0x3F;
+        scalar[31] |= 0x40;
+
+        var a = FromLe(scalar);
+        var prefix = new byte[32];
+        Buffer.BlockCopy(h, 32, prefix, 0, 32);
+
         var pub = Encode(Mul(a, Base));
 
-        var dom = Dom();
         var ph = SHA512.HashData(seed);
-
-        var r = ModL(FromLe(SHA512.HashData(Join(dom, prefix, ph))));
-        var R = Encode(Mul(r, Base));
-        var k = ModL(FromLe(SHA512.HashData(Join(dom, R, pub, ph))));
-        var s = ModL(r + k * a);
-
-        var sig = new byte[64];
-        Array.Copy(R, sig, 32);
-        var sb = s.ToByteArray(true, false);
-        Array.Copy(sb, 0, sig, 32, Math.Min(32, sb.Length));
-        return sig;
-    }
-
-    /// <summary>Cheia calculată pentru vectorul de test, în hex — pentru diagnostic.</summary>
-    public static string SelfTestComputed() =>
-        Convert.ToHexString(Compute(Convert.FromHexString(TestSeedHex)));
-
-    public static bool SelfTest() => SelfTestComputed() == TestKeyHex;
-}
+        var r = FromLe(SHA512.HashData(Concat(Dom, prefix, ph))) % L;
+        var bigR =
