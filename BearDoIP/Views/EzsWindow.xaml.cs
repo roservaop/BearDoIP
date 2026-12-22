@@ -67,9 +67,23 @@ public partial class EzsWindow : Window
         return p;
     }
 
-    private async Task TxAsync(DiagSession s, int id, byte[] data, int delayMs = 12)
+    /// <summary>Trimite un cadru. Implicit: Single Frame UDS cu PCI de lungime. raw = cadru deja formatat (FF/CF/FC).</summary>
+    private async Task TxAsync(DiagSession s, int id, byte[] data, int delayMs = 12, bool raw = false)
     {
-        var line = $"0x{id:X3} {HexUtil.Of(Pad8(data))}";
+        byte[] frame;
+        if (raw || data.Length >= 8)
+        {
+            frame = Pad8(data);
+        }
+        else
+        {
+            frame = new byte[8];
+            frame[0] = (byte)data.Length;
+            data.CopyTo(frame, 1);
+            for (var i = 1 + data.Length; i < 8; i++) frame[i] = 0x55;
+        }
+
+        var line = $"0x{id:X3} {HexUtil.Of(frame)}";
         ToFile($"TX {line}");
         var lines = CanFrames.Parse(line);
         await CanFrames.SendAsync(s, lines, Req, delayMs, _ => { }, CancellationToken.None);
@@ -129,7 +143,8 @@ public partial class EzsWindow : Window
         }, ct);
     }
 
-    private async Task<bool> LinkAsync(DiagSession s, CancellationToken ct)
+    /// <summary>Diagnostic: daca EZS nu confirma 3E 00, linkul sau profilul e problema.</summary>
+    private async Task LinkAsync(DiagSession s, CancellationToken ct)
     {
         for (var i = 1; i <= 3; i++)
         {
@@ -139,12 +154,11 @@ public partial class EzsWindow : Window
             if (f != null && f.Length > 1 && f[1] == 0x7E)
             {
                 Append("Legatura confirmata: EZS raspunde la tester prezent.");
-                return true;
+                return;
             }
             Append($"Fara raspuns la tester prezent (incercarea {i}/3).");
         }
         Append("EZS nu raspunde nici la 3E 00. Verifica profilul 11-bit, contactul si cablarea.");
-        return false;
     }
 
     private async Task<bool> SessionAsync(DiagSession s, CancellationToken ct)
@@ -161,7 +175,6 @@ public partial class EzsWindow : Window
             if (f == null)
             {
                 Append($"Fara raspuns la 10 03 (incercarea {attempt}/5).");
-                await TxAsync(s, Req, new byte[] { 0x3E, 0x00 });
                 continue;
             }
             if (f.Length > 1 && f[1] == 0x50)
@@ -176,10 +189,10 @@ public partial class EzsWindow : Window
                 return false;
             }
         }
-        await ProbeAsync(s, ct);
         return false;
     }
 
+    /// <summary>Doar cand 0x607 tace: caut cine confirma tester prezent in 0x600-0x6FF.</summary>
     private async Task ProbeAsync(DiagSession s, CancellationToken ct)
     {
         Append("Caut cine raspunde in 0x600-0x6FF.");
@@ -237,7 +250,7 @@ public partial class EzsWindow : Window
             var total = ((f[0] & 0x0F) << 8) | f[1];
             var buf = new List<byte>(total);
             buf.AddRange(f[2..Math.Min(f.Length, 8)]);
-            await TxAsync(s, Req, new byte[] { 0x30, 0x08, 0x14 });
+            await TxAsync(s, Req, new byte[] { 0x30, 0x08, 0x14 }, 12, raw: true);
 
             var expect = 1;
             var until = DateTime.UtcNow.AddSeconds(6);
@@ -249,7 +262,7 @@ public partial class EzsWindow : Window
                 if ((cf[0] & 0x0F) != (expect & 0x0F)) continue;
                 expect++;
                 buf.AddRange(cf[1..]);
-                if (expect % 8 == 0) await TxAsync(s, Req, new byte[] { 0x30, 0x08, 0x14 });
+                if (expect % 8 == 0) await TxAsync(s, Req, new byte[] { 0x30, 0x08, 0x14 }, 12, raw: true);
             }
 
             if (buf.Count < total) { Append($"Seed incomplet: {buf.Count}/{total} octeti."); return null; }
@@ -354,8 +367,13 @@ public partial class EzsWindow : Window
             { AutoFlush = true };
             _sess.WriteLine("# BearDoIP sesiune EZS " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
 
-            if (!await LinkAsync(s, ct)) { Off(); return; }
-            if (!await SessionAsync(s, ct)) { Off(); return; }
+            if (!await SessionAsync(s, ct))
+            {
+                await LinkAsync(s, ct);
+                await ProbeAsync(s, ct);
+                Off();
+                return;
+            }
 
             var unlocked = false;
             for (var round = 1; round <= 2 && !unlocked; round++)
@@ -478,10 +496,10 @@ public partial class EzsWindow : Window
     }
 
     private void Lock_Click(object sender, RoutedEventArgs e) => _ = RunSeqAsync("INCHIDERE",
-        "0x04AF 0F 05 00 3F\n0x04D3 55 00 00 00 00 00 00 00\n0x02C0 00 80 65 09 02 00 00 00\n0x0607 02 3E 00");
+        "0x04AF 0F 05 00 3F\n0x04D3 55 00 00 00 00 00 00 00\n0x02C0 00 80 65 09 02 00 00 00\n0x0607 02 3E 00 55 55 55 55 55");
 
     private void Unlock_Click(object sender, RoutedEventArgs e) => _ = RunSeqAsync("DESCUIERE",
-        "0x04AF 0F 05 00 3F\n0x04D3 FF 00 00 00 00 00 00 00\n0x02C0 00 80 59 09 04 00 00 00\n0x0607 02 3E 00");
+        "0x04AF 0F 05 00 3F\n0x04D3 FF 00 00 00 00 00 00 00\n0x02C0 00 80 59 09 04 00 00 00\n0x0607 02 3E 00 55 55 55 55 55");
 
     private async Task RunSeqAsync(string name, string seq)
     {
