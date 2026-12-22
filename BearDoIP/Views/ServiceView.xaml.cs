@@ -34,9 +34,9 @@ public partial class ServiceView : UserControl, IFeatureView
         var sel = (ListProc.SelectedItem as ProcedureDef)?.Id;
         var all = ChkAllBrands.IsChecked == true;
         var items = _ctx.Procedures.All
-            .Where(p => p.Level == (int)AccessLevel.Nivel1)
+            .Where(p => p.Level <= (int)FeatureCatalog.ImplementedLevel)
             .Where(p => all || p.Brand == "*" || p.Brand.Equals(_ctx.Profile.Brand, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(p => p.Category == "Resetări service" ? 0 : 1).ThenBy(p => p.Category).ThenBy(p => p.Title)
+            .OrderBy(p => p.Level).ThenBy(p => p.Category).ThenBy(p => p.Title)
             .ToList();
         ListProc.ItemsSource = items;
         ListProc.SelectedItem = items.FirstOrDefault(p => p.Id == sel);
@@ -108,7 +108,15 @@ public partial class ServiceView : UserControl, IFeatureView
             if (CmbEcu.SelectedItem is not EcuInfo sel) { MessageBox.Show("Alege calculatorul."); return; }
             ecu = sel.Address;
         }
-        else ecu = ProcedureRunner.ResolveEcu(p.Ecu, _ctx, _ctx.DefaultEcu().Address);
+        else
+        {
+            ecu = ProcedureRunner.ResolveEcu(p.Ecu, _ctx, _ctx.DefaultEcu().Address);
+            if (ecu < 0)
+            {
+                MessageBox.Show($"Calculatorul cerut de procedură nu a fost găsit:\n{p.Ecu}\n\nRulează întâi scanarea.", "Procedură");
+                return;
+            }
+        }
 
         var pre = p.Preconditions.Count > 0 ? "Condiții:\n• " + string.Join("\n• ", p.Preconditions) + "\n\n" : "";
         var writes = p.Writes ? "Procedura MODIFICĂ date în calculator.\n\n" : "";
