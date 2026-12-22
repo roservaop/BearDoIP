@@ -166,35 +166,77 @@ public static class ProcedureRunner
     public static bool Run(UdsClient uds, DiagContext ctx, ProcedureDef def, int ecu,
         Func<string, bool> ask, Action<string> log, CancellationToken ct)
     {
-        uds.Select(ecu);
-        log($"▶ {def.Title} — calculator 0x{ecu:X2}");
-        for (int i = 0; i < def.Steps.Count; i++)
+        using var stage = new StageLog(StageOf(def));
+        void W(string m) { stage.Write(m); log(m); }
+
+        W($"▶ {def.Title} — calculator 0x{ecu:X2}");
+        bool done = false;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var s = def.Steps[i];
-            var target = ecu;
-            if (!string.IsNullOrEmpty(s.Ecu))
+            uds.Select(ecu);
+            AutoUnlock(uds, ctx, def, W, ct);
+
+            for (int i = 0; i < def.Steps.Count; i++)
             {
-                target = ResolveEcu(s.Ecu, ctx, ecu, log);
-                if (target < 0)
+                ct.ThrowIfCancellationRequested();
+                var s = def.Steps[i];
+                var target = ecu;
+                if (!string.IsNullOrEmpty(s.Ecu))
                 {
-                    if (s.Optional) { log($"   calculator „{s.Ecu}” negăsit — pas opțional, continui."); continue; }
-                    log($"■ Calculatorul „{s.Ecu}” nu a fost găsit pe vehicul.");
-                    return false;
+                    target = ResolveEcu(s.Ecu, ctx, ecu, W);
+                    if (target < 0)
+                    {
+                        if (s.Optional) { W($"   calculator „{s.Ecu}” negăsit — pas opțional, continui."); continue; }
+                        W($"■ Calculatorul „{s.Ecu}” nu a fost găsit pe vehicul.");
+                        return false;
+                    }
                 }
+                uds.Select(target);
+                W($"[{i + 1}/{def.Steps.Count}] {s.Describe()}");
+                bool ok;
+                try { ok = Exec(uds, ctx, s, target, ask, W, ct); }
+                catch (FormatException ex) { W("   eroare date: " + ex.Message); ok = false; }
+                if (ok) continue;
+                if (s.Optional) { W("   (pas opțional — continui)"); continue; }
+                W("■ Procedura s-a oprit la pasul " + (i + 1) + ".");
+                return false;
             }
-            uds.Select(target);
-            log($"[{i + 1}/{def.Steps.Count}] {s.Describe()}");
-            bool ok;
-            try { ok = Exec(uds, ctx, s, target, ask, log, ct); }
-            catch (FormatException ex) { log("   eroare date: " + ex.Message); ok = false; }
-            if (ok) continue;
-            if (s.Optional) { log("   (pas opțional — continui)"); continue; }
-            log("■ Procedura s-a oprit la pasul " + (i + 1) + ".");
-            return false;
+            done = true;
+            W("✔ Procedura s-a încheiat cu succes.");
+            return true;
         }
-        log("✔ Procedura s-a încheiat cu succes.");
-        return true;
+        finally
+        {
+            W(done ? "jurnal închis" : "jurnal închis după oprire");
+            W("fișier: " + stage.Path);
+        }
+    }
+
+    /// <summary>Stage file name from what the procedure does.</summary>
+    private static string StageOf(ProcedureDef def) =>
+        def.Steps.Any(s => s.Kind == "cleardtc") ? "stergere"
+        : def.Category.Equals("Protocol", StringComparison.OrdinalIgnoreCase) ? "testare"
+        : "comanda";
+
+    /// <summary>
+    /// Opens the extended session and unlocks the immobiliser before anything that writes, unless the
+    /// procedure already carries its own security step. Failure is logged, not fatal.
+    /// </summary>
+    private static void AutoUnlock(UdsClient uds, DiagContext ctx, ProcedureDef def, Action<string> log, CancellationToken ct)
+    {
+        if (!def.Writes) return;
+        if (def.Steps.Any(s => s.Kind == "security")) return;
+
+        var target = ResolveEcu("role:Contact / imobilizator", ctx, -1, log);
+        if (target < 0) { log("Auto-deblocare: modul de contact negăsit — continui fără."); return; }
+
+        log("Auto-deblocare: pregătesc accesul securizat…");
+        uds.Select(target);
+        var s3 = uds.DiagnosticSession(3);
+        if (!s3.Positive) { log("Auto-deblocare: sesiune extinsă refuzată (" + s3.Describe() + ")."); return; }
+        ct.ThrowIfCancellationRequested();
+        if (!SecurityService.Unlock(uds, ctx.Security, target, 0x39, log))
+            log("Auto-deblocare: refuzată — comanda poate cere acces.");
     }
 
     /// <summary>
