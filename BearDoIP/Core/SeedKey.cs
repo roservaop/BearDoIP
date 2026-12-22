@@ -1,11 +1,13 @@
 namespace BearDoIP.Core;
 
-/// <summary>SecurityAccess 27 39 / 27 3A pe EZS167 — Ed25519ph: seed 32 octeți, cheie 64 octeți.</summary>
+/// <summary>SecurityAccess 27 39 / 27 3A — Ed25519ph: seed 32 octeți, cheie 64 octeți.</summary>
 public static class SeedKey
 {
     public const string PrivateKeyHex = "E8D05A7F55C12BCC9FA323CD8548BBAEF8916A14535AA9CE9669815C9FE27007";
-    public const string TestSeedHex = "8C9360E24EC169AC429602011E4DDE4F477060F6C4055423652D6B888B83CCE0";
-    public const string TestKeyHex  = "CF1148393BB6AE889AB5FC5AC019861340611CBD5F5D705A6B94C852648537180D89FBBC05E7BB9E84B96987EBA119BC037CF1411D5A9B2A834BAC15B577E90F";
+
+    /// <summary>Pereche reală din trace-ul pe 907 (handshake 1) — folosită la autotest.</summary>
+    public const string TestSeedHex = "8F4AA10529013327EBC5DD0D0BFFDB9B370F0ACEDE167FE5B1C7A289E16B24EE";
+    public const string TestKeyHex = "CF8CF8A6C5A4F48C23CA575AA539569B77AE27D8DC6706BF4B0B3F6CCB4247AB3A70980EEC616365C4F8554841F950E19B035516183333ECC10CBFE5BABD6E0A";
 
     /// <summary>Semnătură Ed25519ph peste seed-ul de 32 octeți. Întoarce 64 octeți sau gol.</summary>
     public static byte[] Compute(byte[] seed)
@@ -18,6 +20,9 @@ public static class SeedKey
         return sig;
     }
 
-    public static bool SelfTest()
-        => Convert.ToHexString(Compute(Convert.FromHexString(TestSeedHex))) == TestKeyHex;
+    /// <summary>Cheia calculată pentru vectorul de test, în hex — pentru diagnostic.</summary>
+    public static string SelfTestComputed() =>
+        Convert.ToHexString(Compute(Convert.FromHexString(TestSeedHex)));
+
+    public static bool SelfTest() => SelfTestComputed() == TestKeyHex;
 }
