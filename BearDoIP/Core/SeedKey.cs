@@ -14,18 +14,38 @@ public static class SeedKey
     public const string TestSeedHex = "8C9360E24EC169AC429602011E4DDE4F477060F6C4055423652D6B888B83CCE0";
     public const string TestKeyHex  = "CF1148393BB6AE889AB5FC5AC019861340611CBD5F5D705A6B94C852648537180D89FBBC05E7BB9E84B96987EBA119BC037CF1411D5A9B2A834BAC15B577E90F";
 
+    private struct Pt
+    {
+        public BigInteger X;
+        public BigInteger Y;
+        public BigInteger Z;
+        public BigInteger T;
+
+        public Pt(BigInteger x, BigInteger y, BigInteger z, BigInteger t)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+            T = t;
+        }
+    }
+
     private static readonly BigInteger P = BigInteger.Pow(2, 255) - 19;
-    private static readonly BigInteger L = BigInteger.Pow(2, 252) +
-        BigInteger.Parse("27742317777372353535851937790883648493");
+
+    private static readonly BigInteger L = BigInteger.Pow(2, 252)
+        + BigInteger.Parse("27742317777372353535851937790883648493");
+
     private static readonly BigInteger D2 = Mod(2 * Mod(-121665 * Inv(121666)));
+
     private static readonly BigInteger BX =
         BigInteger.Parse("15112221349535400772501151409588531511454012693041857206046113283949847762202");
+
     private static readonly BigInteger BY =
         BigInteger.Parse("46316835694926478169428394003475163141307993866256225615783033603165251855960");
-    private static readonly Pt Base = new(BX, BY, BigInteger.One, Mod(BX * BY));
-    private static readonly byte[] Dom = BuildDom();
 
-    private readonly record struct Pt(BigInteger X, BigInteger Y, BigInteger Z, BigInteger T);
+    private static readonly Pt Base = new Pt(BX, BY, BigInteger.One, Mod(BX * BY));
+
+    private static readonly byte[] Dom = BuildDom();
 
     private static byte[] BuildDom()
     {
@@ -43,13 +63,19 @@ public static class SeedKey
         return r.Sign < 0 ? r + P : r;
     }
 
-    private static BigInteger Inv(BigInteger v) => BigInteger.ModPow(Mod(v), P - 2, P);
+    private static BigInteger Inv(BigInteger v)
+    {
+        return BigInteger.ModPow(Mod(v), P - 2, P);
+    }
 
-    private static BigInteger FromLe(byte[] b) => new(b, isUnsigned: true, isBigEndian: false);
+    private static BigInteger FromLe(byte[] b)
+    {
+        return new BigInteger(b, true, false);
+    }
 
     private static byte[] ToLe32(BigInteger v)
     {
-        var raw = v.ToByteArray(isUnsigned: true, isBigEndian: false);
+        var raw = v.ToByteArray(true, false);
         var res = new byte[32];
         for (var i = 0; i < raw.Length && i < 32; i++) res[i] = raw[i];
         return res;
@@ -79,63 +105,4 @@ public static class SeedKey
         var g = Mod(d + b);
         var f = Mod(g - c);
         var h = Mod(d - b);
-        return new Pt(Mod(e * f), Mod(g * h), Mod(f * g), Mod(e * h));
-    }
-
-    private static Pt Mul(BigInteger s, Pt p)
-    {
-        var q = new Pt(BigInteger.Zero, BigInteger.One, BigInteger.One, BigInteger.Zero);
-        while (s > BigInteger.Zero)
-        {
-            if (!s.IsEven) q = Add(q, p);
-            p = Dbl(p);
-            s >>= 1;
-        }
-        return q;
-    }
-
-    private static byte[] Encode(Pt p)
-    {
-        var z = Inv(p.Z);
-        var x = Mod(p.X * z);
-        var y = Mod(p.Y * z);
-        return ToLe32(y | ((x & BigInteger.One) << 255));
-    }
-
-    private static byte[] Concat(params byte[][] parts)
-    {
-        var total = 0;
-        foreach (var part in parts) total += part.Length;
-        var res = new byte[total];
-        var offset = 0;
-        foreach (var part in parts)
-        {
-            Buffer.BlockCopy(part, 0, res, offset, part.Length);
-            offset += part.Length;
-        }
-        return res;
-    }
-
-    /// <summary>Semnătură Ed25519ph peste seed-ul de 32 octeți. Întoarce 64 octeți sau gol.</summary>
-    public static byte[] Compute(byte[] seed)
-    {
-        if (seed.Length != 32) return Array.Empty<byte>();
-
-        var priv = Convert.FromHexString(PrivateKeyHex);
-        var h = SHA512.HashData(priv);
-
-        var scalar = new byte[32];
-        Buffer.BlockCopy(h, 0, scalar, 0, 32);
-        scalar[0] &= 0xF8;
-        scalar[31] &= 0x3F;
-        scalar[31] |= 0x40;
-
-        var a = FromLe(scalar);
-        var prefix = new byte[32];
-        Buffer.BlockCopy(h, 32, prefix, 0, 32);
-
-        var pub = Encode(Mul(a, Base));
-
-        var ph = SHA512.HashData(seed);
-        var r = FromLe(SHA512.HashData(Concat(Dom, prefix, ph))) % L;
-        var bigR =
+        return new
