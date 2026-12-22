@@ -1,0 +1,26 @@
+<UserControl x:Class="BearDoIP.Views.SessionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+            <Ellipse x:Name="Led" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock x:Name="TxtState" Text="Sesiune închisă" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <WrapPanel Grid.Row="1" Margin="0,0,0,12">
+            <TextBlock Text="Calculator" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="CmbEcu" Width="260" Margin="0,0,12,0"/>
+            <Button x:Name="BtnOpen" Content="Deschide sesiune extinsă + deblocare" Width="290" Click="Open_Click" Margin="0,0,8,0"/>
+            <Button x:Name="BtnClose" Content="Închide sesiunea" Width="150" Click="Close_Click"/>
+        </WrapPanel>
+
+        <TextBox Grid.Row="2" x:Name="TxtOut" IsReadOnly="True" AcceptsReturn="True"
+                 VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/>
+    </Grid>
+</UserControl>
