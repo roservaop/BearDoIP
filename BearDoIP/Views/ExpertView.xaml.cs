@@ -25,6 +25,7 @@ public partial class ExpertView : UserControl, IFeatureView
     public void OnShown()
     {
         Append(SeedKey.SelfTest() ? "SeedKey: autotest OK" : "SeedKey: AUTOTEST PICAT");
+        Append("SeedKey calculat: " + SeedKey.SelfTestComputed());
     }
 
     private void OnTrace(string line)
