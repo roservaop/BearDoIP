@@ -209,6 +209,14 @@ public static class SeedKey
     }
 
     /// <summary>Verifică vectorul real cunoscut.</summary>
+    /// <summary>Cheia calculată pentru vectorul de test, ca hex — pentru jurnal.</summary>
+    public static string SelfTestComputed()
+    {
+        var got = Compute(Convert.FromHexString(TestSeedHex));
+        return got.Length == 0 ? "(gol)" : Convert.ToHexString(got);
+    }
+
+    /// <summary>Verifică vectorul real cunoscut.</summary>
     public static bool SelfTest()
     {
         var got = Compute(Convert.FromHexString(TestSeedHex));
