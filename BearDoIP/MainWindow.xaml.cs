@@ -121,6 +121,7 @@ public partial class MainWindow : Window
                 "report" => new ReportView(_ctx),
                 "expert" => new ExpertView(_ctx),
                 "dids" => new DidView(_ctx),
+                "session" => new SessionView(_ctx),
                 _ => new PlaceholderView(f),
             };
             _views[f.Id] = view;
