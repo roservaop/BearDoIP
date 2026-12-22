@@ -10,7 +10,7 @@ using BearDoIP.Uds;
 
 namespace BearDoIP.Views;
 
-/// <summary>EZS167: tester prezent, sesiune extinsa, seed, cheie. Fara autotest, fara cheie fixa.</summary>
+/// <summary>EZS167: tester prezent, sesiune extinsa, seed, derivare cheie, sendKey.</summary>
 public partial class EzsWindow : Window
 {
     private const int Req = 0x607;
@@ -29,6 +29,19 @@ public partial class EzsWindow : Window
         _ctx = ctx;
         Closed += (_, _) => Off();
     }
+
+    private static string NrcText(byte nrc) => nrc switch
+    {
+        0x11 => "serviciu nesuportat",
+        0x22 => "conditii incorecte",
+        0x24 => "secventa de cereri gresita",
+        0x35 => "cheie invalida",
+        0x36 => "prea multe incercari",
+        0x37 => "timp de asteptare neexpirat",
+        0x78 => "in lucru",
+        0x7E => "sesiune gresita",
+        _ => $"NRC 0x{nrc:X2}"
+    };
 
     private void Append(string s)
     {
@@ -116,7 +129,6 @@ public partial class EzsWindow : Window
         }, ct);
     }
 
-    /// <summary>Tester prezent: daca EZS nu confirma 3E 00, legatura sau profilul e problema, nu EZS-ul.</summary>
     private async Task<bool> LinkAsync(DiagSession s, CancellationToken ct)
     {
         for (var i = 1; i <= 3; i++)
@@ -126,7 +138,7 @@ public partial class EzsWindow : Window
             var f = await WaitFrameAsync(s, Resp, 800, ct, skipTp: false);
             if (f != null && f.Length > 1 && f[1] == 0x7E)
             {
-                Append("Legatura confirmata: EZS raspunde la tester prezent (3E 00 -> 7E 00).");
+                Append("Legatura confirmata: EZS raspunde la tester prezent.");
                 return true;
             }
             Append($"Fara raspuns la tester prezent (incercarea {i}/3).");
@@ -159,7 +171,8 @@ public partial class EzsWindow : Window
             }
             if (f[0] == 0x7F)
             {
-                Append("Sesiune refuzata: " + HexUtil.Of(f));
+                var nrc = f.Length > 2 ? f[2] : (byte)0;
+                Append($"Sesiune refuzata: {HexUtil.Of(f)} ({NrcText(nrc)})");
                 return false;
             }
         }
@@ -167,7 +180,6 @@ public partial class EzsWindow : Window
         return false;
     }
 
-    /// <summary>Doar cand 0x607 tace: caut cine confirma tester prezent in 0x600-0x6FF.</summary>
     private async Task ProbeAsync(DiagSession s, CancellationToken ct)
     {
         Append("Caut cine raspunde in 0x600-0x6FF.");
@@ -205,7 +217,12 @@ public partial class EzsWindow : Window
             f = await WaitFrameAsync(s, Resp, 5000, ct);
 
         if (f == null) { Append("Fara raspuns la 27 39."); return null; }
-        if (f[0] == 0x7F) { Append("Seed refuzat: " + HexUtil.Of(f)); return null; }
+        if (f[0] == 0x7F)
+        {
+            var nrc = f.Length > 2 ? f[2] : (byte)0;
+            Append($"Seed refuzat: {HexUtil.Of(f)} ({NrcText(nrc)})");
+            return null;
+        }
 
         if ((f[0] & 0xF0) == 0x00)
         {
@@ -245,7 +262,8 @@ public partial class EzsWindow : Window
         return null;
     }
 
-    private async Task<bool> KeyAsync(DiagSession s, byte[] key, CancellationToken ct)
+    /// <summary>0 = acceptat, altfel NRC; 0xFF = fara raspuns.</summary>
+    private async Task<byte> KeyAsync(DiagSession s, byte[] key, CancellationToken ct)
     {
         _rx.Clear();
         var head = new byte[8];
@@ -254,10 +272,16 @@ public partial class EzsWindow : Window
         await TxAsync(s, Req, head);
 
         var fc = await WaitFrameAsync(s, Resp, 2500, ct);
+        if (fc != null && fc[0] == 0x7F)
+        {
+            var nrc0 = fc.Length > 2 ? fc[2] : (byte)0;
+            Append($"sendKey refuzat inainte de transfer: {HexUtil.Of(fc)} ({NrcText(nrc0)})");
+            return nrc0;
+        }
         if (fc == null || fc[0] != 0x30)
         {
             Append($"Fara FlowControl de la EZS ({(fc == null ? "timeout" : HexUtil.Of(fc))}).");
-            return false;
+            return 0xFF;
         }
 
         var blockSize = fc[1];
@@ -281,7 +305,7 @@ public partial class EzsWindow : Window
             if (sent < 8 && blockSize != 0)
             {
                 var next = await WaitFrameAsync(s, Resp, 2500, ct);
-                if (next == null || next[0] != 0x30) { Append("FlowControl lipsa la continuare."); return false; }
+                if (next == null || next[0] != 0x30) { Append("FlowControl lipsa la continuare."); return 0xFF; }
             }
         }
 
@@ -297,11 +321,16 @@ public partial class EzsWindow : Window
             if (f == null) continue;
             if (f[0] == 0x30) continue;
             if (f[0] == 0x7F && f.Length > 2 && f[2] == 0x78) { Append("EZS verifica semnatura..."); continue; }
-            if (f.Length > 2 && f[1] == 0x67 && f[2] == 0x3A) return true;
-            if (f[0] == 0x7F) { Append("Cheie refuzata: " + HexUtil.Of(f)); return false; }
+            if (f.Length > 2 && f[1] == 0x67 && f[2] == 0x3A) return 0x00;
+            if (f[0] == 0x7F)
+            {
+                var nrc = f.Length > 2 ? f[2] : (byte)0;
+                Append($"Cheie refuzata: {HexUtil.Of(f)} ({NrcText(nrc)})");
+                return nrc;
+            }
         }
         Append("Fara confirmare la cheie.");
-        return false;
+        return 0xFF;
     }
 
     private async void On_Click(object sender, RoutedEventArgs e)
@@ -328,17 +357,30 @@ public partial class EzsWindow : Window
             if (!await LinkAsync(s, ct)) { Off(); return; }
             if (!await SessionAsync(s, ct)) { Off(); return; }
 
-            var seed = await SeedAsync(s, ct);
-            if (seed is not { Length: 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeti)."); Off(); return; }
-            TxtSeed.Text = HexUtil.Of(seed);
-            Append("Seed primit de la EZS: " + HexUtil.Of(seed));
+            var unlocked = false;
+            for (var round = 1; round <= 2 && !unlocked; round++)
+            {
+                var seed = await SeedAsync(s, ct);
+                if (seed is not { Length: 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeti)."); break; }
 
-            var key = SeedKey.Compute(seed);
-            if (key.Length != 64) { Append("Cheie necalculata (lungime " + key.Length + ")."); Off(); return; }
-            TxtKey.Text = HexUtil.Of(key);
-            Append("Cheie derivata din seed: " + HexUtil.Of(key));
+                TxtSeed.Text = HexUtil.Of(seed);
+                Append("Seed primit de la EZS: " + HexUtil.Of(seed));
 
-            if (!await KeyAsync(s, key, ct)) { Off(); return; }
+                var key = SeedKey.Compute(seed);
+                if (key.Length != 64) { Append($"Cheie necalculata (lungime {key.Length})."); break; }
+
+                TxtKey.Text = HexUtil.Of(key);
+                Append("Cheie derivata din seed: " + HexUtil.Of(key));
+
+                var nrc = await KeyAsync(s, key, ct);
+                if (nrc == 0x00) { unlocked = true; break; }
+                if (nrc == 0x36) { Append("Prea multe incercari — ia contactul si reporneste."); break; }
+                if (nrc == 0x37) { Append("Astept 10 s pentru time delay."); await Task.Delay(10000, ct); }
+                if (round == 2) break;
+                Append("Reiau de la seed.");
+            }
+
+            if (!unlocked) { Off(); return; }
 
             LblStatus.Text = "EZS DEBLOCAT — sesiune activa";
             LblStatus.FontSize = 15;
@@ -389,7 +431,8 @@ public partial class EzsWindow : Window
         try { key = HexUtil.Parse(TxtKey.Text); }
         catch (FormatException ex) { Append(ex.Message); return; }
         if (key.Length != 64) { Append($"Cheia are {key.Length} octeti, trebuie 64."); return; }
-        await KeyAsync(s, key, CancellationToken.None);
+        var nrc = await KeyAsync(s, key, CancellationToken.None);
+        if (nrc == 0x00) Append("Cheie acceptata (67 3A).");
     }
 
     private void Calc_Click(object sender, RoutedEventArgs e)
