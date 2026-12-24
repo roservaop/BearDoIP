@@ -4,13 +4,13 @@ using System.Text;
 
 namespace BearDoIP.Core;
 
-/// <summary>SecurityAccess 27 39 / 27 3A pe EZS167 — Ed25519ph: seed 32 octeți, cheie 64 octeți.</summary>
+/// <summary>SecurityAccess 27 39 / 27 3A pe EZS167 — Ed25519ph: seed 32 octeti, cheie 64 octeti.</summary>
 public static class SeedKey
 {
-    /// <summary>Cheie privată EZS167, nivel 0x39 (57).</summary>
+    /// <summary>Cheie privata EZS167, nivel 0x39 (57).</summary>
     public const string PrivateKeyHex = "E8D05A7F55C12BCC9FA323CD8548BBAEF8916A14535AA9CE9669815C9FE27007";
 
-    /// <summary>Pereche reală din trace-ul pe 907, acceptată de EZS cu 67 3A — vector de autotest.</summary>
+    /// <summary>Pereche reala din trace-ul pe 907, acceptata de EZS cu 67 3A.</summary>
     public const string TestSeedHex = "8C9360E24EC169AC429602011E4DDE4F477060F6C4055423652D6B888B83CCE0";
     public const string TestKeyHex  = "CF1148393BB6AE889AB5FC5AC019861340611CBD5F5D705A6B94C852648537180D89FBBC05E7BB9E84B96987EBA119BC037CF1411D5A9B2A834BAC15B577E90F";
 
@@ -156,7 +156,7 @@ public static class SeedKey
         return res;
     }
 
-    /// <summary>Semnătură Ed25519ph peste seed-ul primit de la ECU. Întoarce 64 octeți sau gol.</summary>
+    /// <summary>Semnatura Ed25519ph peste seed-ul primit de la ECU. Intoarce 64 octeti sau gol.</summary>
     public static byte[] Compute(byte[] seed)
     {
         if (seed.Length != 32) return Array.Empty<byte>();
@@ -193,32 +193,7 @@ public static class SeedKey
         Buffer.BlockCopy(ToLe32(s), 0, sig, 32, 32);
         return sig;
     }
-/// <summary>Cheie de 16 octeti pentru seed de 8 octeti (EZS cu seed scurt). Pastreaza algoritmul.</summary>
-    public static byte[] ComputeShort(byte[] seed8, int variant = 0)
-    {
-        if (seed8.Length != 8) return Array.Empty<byte>();
 
-        var msg = new byte[32];
-        switch (variant)
-        {
-            case 0:
-                seed8.CopyTo(msg, 0);
-                break;
-            case 1:
-                for (var i = 0; i < 4; i++) seed8.CopyTo(msg, i * 8);
-                break;
-            default:
-                Buffer.BlockCopy(SHA512.HashData(seed8), 0, msg, 0, 32);
-                break;
-        }
-
-        var sig = Compute(msg);
-        if (sig.Length == 0) return Array.Empty<byte>();
-
-        var key = new byte[16];
-        Buffer.BlockCopy(sig, 0, key, 0, 16);
-        return key;
-    }
     /// <summary>Cheie de 16 octeti pentru seed de 8 octeti (EZS cu seed scurt). Pastreaza algoritmul.</summary>
     public static byte[] ComputeShort(byte[] seed8, int variant = 0)
     {
@@ -245,7 +220,8 @@ public static class SeedKey
         Buffer.BlockCopy(sig, 0, key, 0, 16);
         return key;
     }
-    /// <summary>Calculează cheia dintr-un seed hex; întoarce hex majuscul sau gol.</summary>
+
+    /// <summary>Calculeaza cheia dintr-un seed hex; intoarce hex majuscul sau gol.</summary>
     public static string ComputeHex(string seedHex)
     {
         try
@@ -259,15 +235,14 @@ public static class SeedKey
         }
     }
 
-    /// <summary>Verifică vectorul real cunoscut.</summary>
-    /// <summary>Cheia calculată pentru vectorul de test, ca hex — pentru jurnal.</summary>
+    /// <summary>Cheia calculata pentru vectorul de test, ca hex.</summary>
     public static string SelfTestComputed()
     {
         var got = Compute(Convert.FromHexString(TestSeedHex));
         return got.Length == 0 ? "(gol)" : Convert.ToHexString(got);
     }
 
-    /// <summary>Verifică vectorul real cunoscut.</summary>
+    /// <summary>Verifica vectorul cunoscut.</summary>
     public static bool SelfTest()
     {
         var got = Compute(Convert.FromHexString(TestSeedHex));
