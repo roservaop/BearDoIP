@@ -10,7 +10,7 @@ using BearDoIP.Uds;
 
 namespace BearDoIP.Views;
 
-/// <summary>EZS167: tester prezent, sesiune extinsa, seed, derivare cheie, sendKey.</summary>
+/// <summary>EZS: tester prezent, sesiune extinsa, seed, derivare cheie, sendKey. Seed 8 -> cheie 16, seed 32 -> cheie 64.</summary>
 public partial class EzsWindow : Window
 {
     private const int Req = 0x607;
@@ -143,7 +143,6 @@ public partial class EzsWindow : Window
         }, ct);
     }
 
-    /// <summary>Diagnostic: daca EZS nu confirma 3E 00, linkul sau profilul e problema.</summary>
     private async Task LinkAsync(DiagSession s, CancellationToken ct)
     {
         for (var i = 1; i <= 3; i++)
@@ -192,7 +191,6 @@ public partial class EzsWindow : Window
         return false;
     }
 
-    /// <summary>Doar cand 0x607 tace: caut cine confirma tester prezent in 0x600-0x6FF.</summary>
     private async Task ProbeAsync(DiagSession s, CancellationToken ct)
     {
         Append("Caut cine raspunde in 0x600-0x6FF.");
@@ -275,13 +273,18 @@ public partial class EzsWindow : Window
         return null;
     }
 
-    /// <summary>0 = acceptat, altfel NRC; 0xFF = fara raspuns.</summary>
+    /// <summary>0 = acceptat, altfel NRC; 0xFF = fara raspuns. Lungimea cheii da lungimea transferului.</summary>
     private async Task<byte> KeyAsync(DiagSession s, byte[] key, CancellationToken ct)
     {
         _rx.Clear();
+        var total = 2 + key.Length;
         var head = new byte[8];
-        head[0] = 0x10; head[1] = 0x42; head[2] = 0x27; head[3] = 0x3A;
-        key[..4].CopyTo(head, 4);
+        head[0] = (byte)(0x10 | ((total >> 8) & 0x0F));
+        head[1] = (byte)(total & 0xFF);
+        head[2] = 0x27;
+        head[3] = 0x3A;
+        var carried = Math.Min(4, key.Length);
+        Array.Copy(key, 0, head, 4, carried);
         await TxAsync(s, Req, head);
 
         var fc = await WaitFrameAsync(s, Resp, 2500, ct);
@@ -299,33 +302,29 @@ public partial class EzsWindow : Window
 
         var blockSize = fc[1];
         var stmin = fc[2] <= 0x7F ? Math.Max((int)fc[2], 8) : 0x7F;
-        Append($"FlowControl: block {blockSize}, STmin {stmin} ms");
+        Append($"FlowControl: block {blockSize}, STmin {stmin} ms, cheie {key.Length} octeti");
 
-        var sent = 0;
+        var offset = carried;
         var seq = 1;
-        while (sent < 8)
+        while (offset < key.Length)
         {
-            var limit = blockSize == 0 ? 8 - sent : Math.Min(blockSize, 8 - sent);
-            for (int i = 0; i < limit; i++)
+            var limit = blockSize == 0 ? 8 : blockSize;
+            for (var i = 0; i < limit && offset < key.Length; i++)
             {
-                var chunk = new byte[8];
+                var n = Math.Min(7, key.Length - offset);
+                var chunk = new byte[1 + n];
                 chunk[0] = (byte)(0x20 | (seq & 0x0F));
-                key.Skip(4 + sent * 7).Take(7).ToArray().CopyTo(chunk, 1);
-                await TxAsync(s, Req, chunk, stmin);
-                sent++;
+                Array.Copy(key, offset, chunk, 1, n);
+                await TxAsync(s, Req, chunk, stmin, raw: true);
+                offset += n;
                 seq++;
             }
-            if (sent < 8 && blockSize != 0)
+            if (offset < key.Length && blockSize != 0)
             {
                 var next = await WaitFrameAsync(s, Resp, 2500, ct);
                 if (next == null || next[0] != 0x30) { Append("FlowControl lipsa la continuare."); return 0xFF; }
             }
         }
-
-        var last = new byte[8];
-        last[0] = (byte)(0x20 | (seq & 0x0F));
-        key.Skip(60).Take(4).ToArray().CopyTo(last, 1);
-        await TxAsync(s, Req, last, stmin);
 
         var until = DateTime.UtcNow.AddSeconds(10);
         while (DateTime.UtcNow < until)
@@ -376,26 +375,36 @@ public partial class EzsWindow : Window
             }
 
             var unlocked = false;
-            for (var round = 1; round <= 2 && !unlocked; round++)
+            var variant = 0;
+
+            for (var round = 1; round <= 4 && !unlocked; round++)
             {
                 var seed = await SeedAsync(s, ct);
-                if (seed is not { Length: 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeti)."); break; }
+                if (seed is not { Length: 8 or 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeti)."); break; }
 
                 TxtSeed.Text = HexUtil.Of(seed);
-                Append("Seed primit de la EZS: " + HexUtil.Of(seed));
+                Append($"Seed primit de la EZS ({seed.Length} octeti): " + HexUtil.Of(seed));
 
-                var key = SeedKey.Compute(seed);
-                if (key.Length != 64) { Append($"Cheie necalculata (lungime {key.Length})."); break; }
+                var key = seed.Length == 32
+                    ? SeedKey.Compute(seed)
+                    : SeedKey.ComputeShort(seed, variant);
+
+                var asteptat = seed.Length == 32 ? 64 : 16;
+                if (key.Length != asteptat) { Append($"Cheie necalculata (lungime {key.Length}, astept {asteptat})."); break; }
 
                 TxtKey.Text = HexUtil.Of(key);
-                Append("Cheie derivata din seed: " + HexUtil.Of(key));
+                Append($"Cheie derivata ({key.Length} octeti): " + HexUtil.Of(key));
 
                 var nrc = await KeyAsync(s, key, ct);
                 if (nrc == 0x00) { unlocked = true; break; }
                 if (nrc == 0x36) { Append("Prea multe incercari — ia contactul si reporneste."); break; }
                 if (nrc == 0x37) { Append("Astept 10 s pentru time delay."); await Task.Delay(10000, ct); }
-                if (round == 2) break;
-                Append("Reiau de la seed.");
+                if (nrc == 0x35 && seed.Length == 8 && variant < 2)
+                {
+                    variant++;
+                    Append($"Umplere refuzata — reiau cu varianta {variant + 1}.");
+                }
+                if (round == 4) break;
             }
 
             if (!unlocked) { Off(); return; }
@@ -433,13 +442,13 @@ public partial class EzsWindow : Window
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
         var seed = await SeedAsync(s, CancellationToken.None);
-        if (seed is not { Length: 32 }) { Append("Seed invalid."); return; }
+        if (seed is not { Length: 8 or 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeti)."); return; }
         TxtSeed.Text = HexUtil.Of(seed);
-        Append("Seed primit de la EZS: " + HexUtil.Of(seed));
-        var key = SeedKey.Compute(seed);
+        Append($"Seed primit de la EZS ({seed.Length} octeti): " + HexUtil.Of(seed));
+        var key = seed.Length == 32 ? SeedKey.Compute(seed) : SeedKey.ComputeShort(seed);
         TxtKey.Text = HexUtil.Of(key);
         TxtKeyOut.Text = HexUtil.Of(key);
-        Append("Cheie derivata din seed: " + HexUtil.Of(key));
+        Append($"Cheie derivata ({key.Length} octeti): " + HexUtil.Of(key));
     }
 
     private async void Key_Click(object sender, RoutedEventArgs e)
@@ -448,7 +457,7 @@ public partial class EzsWindow : Window
         byte[] key;
         try { key = HexUtil.Parse(TxtKey.Text); }
         catch (FormatException ex) { Append(ex.Message); return; }
-        if (key.Length != 64) { Append($"Cheia are {key.Length} octeti, trebuie 64."); return; }
+        if (key.Length is not (16 or 64)) { Append($"Cheia are {key.Length} octeti, trebuie 16 sau 64."); return; }
         var nrc = await KeyAsync(s, key, CancellationToken.None);
         if (nrc == 0x00) Append("Cheie acceptata (67 3A).");
     }
@@ -458,8 +467,8 @@ public partial class EzsWindow : Window
         byte[] seed;
         try { seed = HexUtil.Parse(TxtSeedIn.Text); }
         catch (FormatException ex) { TxtKeyOut.Text = ex.Message; return; }
-        if (seed.Length != 32) { TxtKeyOut.Text = $"Seed de {seed.Length} octeti — astept 32."; return; }
-        var key = SeedKey.Compute(seed);
+        if (seed.Length is not (8 or 32)) { TxtKeyOut.Text = $"Seed de {seed.Length} octeti — astept 8 sau 32."; return; }
+        var key = seed.Length == 32 ? SeedKey.Compute(seed) : SeedKey.ComputeShort(seed);
         TxtKeyOut.Text = HexUtil.Of(key);
         TxtKey.Text = HexUtil.Of(key);
     }
