@@ -219,6 +219,32 @@ public static class SeedKey
         Buffer.BlockCopy(sig, 0, key, 0, 16);
         return key;
     }
+    /// <summary>Cheie de 16 octeti pentru seed de 8 octeti (EZS cu seed scurt). Pastreaza algoritmul.</summary>
+    public static byte[] ComputeShort(byte[] seed8, int variant = 0)
+    {
+        if (seed8.Length != 8) return Array.Empty<byte>();
+
+        var msg = new byte[32];
+        switch (variant)
+        {
+            case 0:
+                seed8.CopyTo(msg, 0);
+                break;
+            case 1:
+                for (var i = 0; i < 4; i++) seed8.CopyTo(msg, i * 8);
+                break;
+            default:
+                Buffer.BlockCopy(SHA512.HashData(seed8), 0, msg, 0, 32);
+                break;
+        }
+
+        var sig = Compute(msg);
+        if (sig.Length == 0) return Array.Empty<byte>();
+
+        var key = new byte[16];
+        Buffer.BlockCopy(sig, 0, key, 0, 16);
+        return key;
+    }
     /// <summary>Calculează cheia dintr-un seed hex; întoarce hex majuscul sau gol.</summary>
     public static string ComputeHex(string seedHex)
     {
