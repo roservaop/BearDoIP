@@ -619,60 +619,32 @@ public partial class EzsWindow : Window
         finally { BtnBatch.IsEnabled = true; }
     }
 
-    private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", true);
+private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x08);
 
-    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", false);
-  /// <summary>
-    /// Copia fidela a trenului din Xentry: 4AF are 4 octeti, 4BD are 1 octet,
-    /// 4AE 3E 21 dupa fiecare al doilea 4AF, 4D3 55 la fiecare al patrulea, 50B la fiecare al doilea.
-    /// Octetul 3 din 2C0: 07 deschidere, 08 inchidere. Octetul 2: 55. Contor continuu mod 7. ~500 ms per pereche.
-    /// </summary>
-    private async Task DoorBurstAsync(string name, bool close)
+    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x07);
+
+    /// <summary>Tren ca la Xentry, trimis de pe alt fir ca sa nu blocheze interfata.</summary>
+    private async Task DoorBurstAsync(string name, byte dir)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
-        if (!_unlocked) { Append("EZS nu e deblocat — apasa „Deschide sesiune” si asteapta EZS DEBLOCAT."); return; }
-
-        const byte group = 0x55;
-        var dir = close ? (byte)0x08 : (byte)0x07;
         BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
+        var ct = CancellationToken.None;
+        var log = new Action<string>(t => Dispatcher.InvokeAsync(() => Append(t)));
         try
         {
-            _rx.Clear();
-            Append($"— {name}: 8 perechi la ~500 ms, 55 {dir:X2}, contor de la {_burstCounter:X2} —");
-            Append($"— {name}: 0x30B inainte = {await ReadLockStateAsync(s)} —");
-
-            for (var i = 0; i < 8; i++)
+            Append($"— {name}: 40 perechi 4AF+2C0 la 500 ms —");
+            for (var i = 0; i < 40; i++)
             {
-                await RawAsync(s, 0x4AF, "0F 05 00 3F");
-                await Task.Delay(10);
-
-                if (i % 4 == 2)
-                {
-                    await RawAsync(s, 0x4D3, "55 00 00 00 00 00 00 00");
-                    await Task.Delay(3);
-                }
-
-                await RawAsync(s, 0x2C0, $"00 80 {group:X2} {dir:X2} {_burstCounter:X2} 00 00 00");
-                _burstCounter = (_burstCounter + 1) % 7;
-
-                if (i % 2 == 0)
-                    await RawAsync(s, 0x50B, "00 0B 00 02 00 00 00 00");
-
-                await Task.Delay(400);
-
-                if (i % 2 == 1)
-                {
-                    await RawAsync(s, 0x4AE, "3E 21 00 00 00 00 00 00");
-                    await RawAsync(s, 0x4BD, "12");
-                }
-
-                await Task.Delay(80);
+                var bg = await WaitFrameAsync(0x2C0, 1200, ct);
+                var b2 = bg is { Length: > 2 } ? bg[2] : (byte)0x55;
+                var txt = $"0x04AF 0F 05 00 3F\n0x02C0 00 80 {b2:X2} {dir:X2} {(i % 7):X2} 00 00 00";
+                await Task.Run(async () => await CanFrames.SendAsync(s, CanFrames.Parse(txt), Req, 15, log, ct));
+                if (i % 5 == 4) Append($"  {i + 1}/40");
+                await Task.Delay(500);
             }
-
-            await Task.Delay(400);
-            Append($"— {name}: terminat, 0x30B dupa = {await ReadLockStateAsync(s)} —");
+            Append($"— {name}: tren terminat —");
         }
-        catch (Exception ex) { Append($"{name}: {ex.Message}"); }
+        catch (Exception ex) { Append("Eroare: " + ex.Message); }
         finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
     }
 
