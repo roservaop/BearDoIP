@@ -10,7 +10,7 @@ using BearDoIP.Uds;
 
 namespace BearDoIP.Views;
 
-/// <summary>EZS: tester prezent, sesiune extinsa, seed, derivare cheie, sendKey. Seed 8 -> cheie 16, seed 32 -> cheie 64.</summary>
+/// <summary>EZS: tester prezent, sesiune extinsa, seed, derivare cheie, sendKey. Seed 8 -> cheie scurta, seed 32 -> cheie 64.</summary>
 public partial class EzsWindow : Window
 {
     private const int Req = 0x607;
@@ -33,6 +33,7 @@ public partial class EzsWindow : Window
     private static string NrcText(byte nrc) => nrc switch
     {
         0x11 => "serviciu nesuportat",
+        0x13 => "lungime gresita",
         0x22 => "conditii incorecte",
         0x24 => "secventa de cereri gresita",
         0x35 => "cheie invalida",
@@ -40,8 +41,14 @@ public partial class EzsWindow : Window
         0x37 => "timp de asteptare neexpirat",
         0x78 => "in lucru",
         0x7E => "sesiune gresita",
+        0x7F => "serviciu indisponibil in sesiunea activa",
         _ => $"NRC 0x{nrc:X2}"
     };
+
+    // Cadrul primit incepe cu PCI: 0x03 7F 27 13. Deci 7F e pe f[1], NRC-ul pe f[3].
+    private static bool IsNrc(byte[] f) => f.Length > 1 && f[1] == 0x7F;
+    private static bool IsPending(byte[] f) => f.Length > 3 && f[1] == 0x7F && f[3] == 0x78;
+    private static byte NrcOf(byte[] f) => f.Length > 3 ? f[3] : (byte)0;
 
     private void Append(string s)
     {
@@ -168,7 +175,7 @@ public partial class EzsWindow : Window
             await TxAsync(s, Req, new byte[] { 0x10, 0x03 });
             var f = await WaitFrameAsync(s, Resp, 2000, ct);
 
-            while (f != null && f[0] == 0x7F && f.Length > 2 && f[2] == 0x78)
+            while (f != null && IsPending(f))
                 f = await WaitFrameAsync(s, Resp, 3000, ct);
 
             if (f == null)
@@ -181,10 +188,11 @@ public partial class EzsWindow : Window
                 Append("Sesiune extinsa acceptata: " + HexUtil.Of(f));
                 return true;
             }
-            if (f[0] == 0x7F)
+            if (IsNrc(f))
             {
-                var nrc = f.Length > 2 ? f[2] : (byte)0;
+                var nrc = NrcOf(f);
                 Append($"Sesiune refuzata: {HexUtil.Of(f)} ({NrcText(nrc)})");
+                if (nrc is 0x7F or 0x7E or 0x24) continue;
                 return false;
             }
         }
@@ -224,22 +232,22 @@ public partial class EzsWindow : Window
         await TxAsync(s, Req, new byte[] { 0x27, 0x39 });
         var f = await WaitFrameAsync(s, Resp, 3000, ct);
 
-        while (f != null && f[0] == 0x7F && f.Length > 2 && f[2] == 0x78)
+        while (f != null && IsPending(f))
             f = await WaitFrameAsync(s, Resp, 5000, ct);
 
         if (f == null) { Append("Fara raspuns la 27 39."); return null; }
-        if (f[0] == 0x7F)
+        if (IsNrc(f))
         {
-            var nrc = f.Length > 2 ? f[2] : (byte)0;
-            Append($"Seed refuzat: {HexUtil.Of(f)} ({NrcText(nrc)})");
+            Append($"Seed refuzat: {HexUtil.Of(f)} ({NrcText(NrcOf(f))})");
             return null;
         }
 
         if ((f[0] & 0xF0) == 0x00)
         {
             var len = f[0] & 0x0F;
+            if (f.Length < 1 + len) { Append("Cadru scurt: " + HexUtil.Of(f)); return null; }
             var sf = f[1..(1 + len)];
-            if (sf[0] != 0x67 || sf[1] != 0x39) { Append("Raspuns neasteptat: " + HexUtil.Of(f)); return null; }
+            if (sf.Length < 2 || sf[0] != 0x67 || sf[1] != 0x39) { Append("Raspuns neasteptat: " + HexUtil.Of(f)); return null; }
             return sf[2..];
         }
 
@@ -265,7 +273,7 @@ public partial class EzsWindow : Window
 
             if (buf.Count < total) { Append($"Seed incomplet: {buf.Count}/{total} octeti."); return null; }
             var data = buf.Take(total).ToArray();
-            if (data[0] != 0x67 || data[1] != 0x39) { Append("Cadru seed invalid."); return null; }
+            if (data.Length < 2 || data[0] != 0x67 || data[1] != 0x39) { Append("Cadru seed invalid."); return null; }
             return data[2..];
         }
 
@@ -273,24 +281,26 @@ public partial class EzsWindow : Window
         return null;
     }
 
-    /// <summary>0 = acceptat, altfel NRC; 0xFF = fara raspuns. Lungimea cheii da lungimea transferului.</summary>
+    /// <summary>0 = acceptat, altfel NRC; 0xFF = fara raspuns. Un singur buffer pentru 27 3A + cheie.</summary>
     private async Task<byte> KeyAsync(DiagSession s, byte[] key, CancellationToken ct)
     {
         _rx.Clear();
         var total = 2 + key.Length;
+        var msg = new byte[total];
+        msg[0] = 0x27;
+        msg[1] = 0x3A;
+        Array.Copy(key, 0, msg, 2, key.Length);
+
         var head = new byte[8];
         head[0] = (byte)(0x10 | ((total >> 8) & 0x0F));
         head[1] = (byte)(total & 0xFF);
-        head[2] = 0x27;
-        head[3] = 0x3A;
-        var carried = Math.Min(4, key.Length);
-        Array.Copy(key, 0, head, 4, carried);
-        await TxAsync(s, Req, head);
+        Array.Copy(msg, 0, head, 2, 6);
+        await TxAsync(s, Req, head, 12, raw: true);
 
         var fc = await WaitFrameAsync(s, Resp, 2500, ct);
-        if (fc != null && fc[0] == 0x7F)
+        if (fc != null && IsNrc(fc))
         {
-            var nrc0 = fc.Length > 2 ? fc[2] : (byte)0;
+            var nrc0 = NrcOf(fc);
             Append($"sendKey refuzat inainte de transfer: {HexUtil.Of(fc)} ({NrcText(nrc0)})");
             return nrc0;
         }
@@ -304,39 +314,53 @@ public partial class EzsWindow : Window
         var stmin = fc[2] <= 0x7F ? Math.Max((int)fc[2], 8) : 0x7F;
         Append($"FlowControl: block {blockSize}, STmin {stmin} ms, cheie {key.Length} octeti");
 
-        var offset = carried;
+        var offset = 6;
         var seq = 1;
-        while (offset < key.Length)
+        while (offset < total)
         {
             var limit = blockSize == 0 ? 8 : blockSize;
-            for (var i = 0; i < limit && offset < key.Length; i++)
+            for (var i = 0; i < limit && offset < total; i++)
             {
-                var n = Math.Min(7, key.Length - offset);
+                var n = Math.Min(7, total - offset);
                 var chunk = new byte[1 + n];
                 chunk[0] = (byte)(0x20 | (seq & 0x0F));
-                Array.Copy(key, offset, chunk, 1, n);
+                Array.Copy(msg, offset, chunk, 1, n);
                 await TxAsync(s, Req, chunk, stmin, raw: true);
                 offset += n;
                 seq++;
             }
-            if (offset < key.Length && blockSize != 0)
+            if (offset < total && blockSize != 0)
             {
                 var next = await WaitFrameAsync(s, Resp, 2500, ct);
                 if (next == null || next[0] != 0x30) { Append("FlowControl lipsa la continuare."); return 0xFF; }
             }
         }
 
-        var until = DateTime.UtcNow.AddSeconds(10);
+        var until = DateTime.UtcNow.AddSeconds(15);
+        var nextTp = DateTime.UtcNow.AddMilliseconds(1500);
         while (DateTime.UtcNow < until)
         {
-            var f = await WaitFrameAsync(s, Resp, 1500, ct);
+            var f = await WaitFrameAsync(s, Resp, 1000, ct);
+
+            if (DateTime.UtcNow >= nextTp)
+            {
+                nextTp = DateTime.UtcNow.AddMilliseconds(1500);
+                await TxAsync(s, Req, new byte[] { 0x3E, 0x00 });
+            }
+
             if (f == null) continue;
             if (f[0] == 0x30) continue;
-            if (f[0] == 0x7F && f.Length > 2 && f[2] == 0x78) { Append("EZS verifica semnatura..."); continue; }
-            if (f.Length > 2 && f[1] == 0x67 && f[2] == 0x3A) return 0x00;
-            if (f[0] == 0x7F)
+            if (IsPending(f))
             {
-                var nrc = f.Length > 2 ? f[2] : (byte)0;
+                Append("EZS verifica semnatura...");
+                nextTp = DateTime.UtcNow.AddMilliseconds(1500);
+                await TxAsync(s, Req, new byte[] { 0x3E, 0x00 });
+                continue;
+            }
+            if (f.Length > 2 && f[1] == 0x67 && f[2] == 0x3A) return 0x00;
+            if (IsNrc(f))
+            {
+                var nrc = NrcOf(f);
                 Append($"Cheie refuzata: {HexUtil.Of(f)} ({NrcText(nrc)})");
                 return nrc;
             }
@@ -375,36 +399,49 @@ public partial class EzsWindow : Window
             }
 
             var unlocked = false;
+            var lenIdx = 0;
             var variant = 0;
+            var lastLen = 0;
 
-            for (var round = 1; round <= 4 && !unlocked; round++)
+            for (var round = 1; round <= 6 && !unlocked; round++)
             {
                 var seed = await SeedAsync(s, ct);
                 if (seed is not { Length: 8 or 32 }) { Append($"Seed invalid ({(seed?.Length ?? 0)} octeti)."); break; }
+
+                if (seed.Length != lastLen) { lastLen = seed.Length; lenIdx = 0; variant = 0; }
 
                 TxtSeed.Text = HexUtil.Of(seed);
                 Append($"Seed primit de la EZS ({seed.Length} octeti): " + HexUtil.Of(seed));
 
                 var key = seed.Length == 32
                     ? SeedKey.Compute(seed)
-                    : SeedKey.ComputeShort(seed, variant);
+                    : SeedKey.ForLength(seed, SeedKey.ShortLengths[lenIdx], variant);
 
-                var asteptat = seed.Length == 32 ? 64 : 16;
+                var asteptat = seed.Length == 32 ? 64 : SeedKey.ShortLengths[lenIdx];
                 if (key.Length != asteptat) { Append($"Cheie necalculata (lungime {key.Length}, astept {asteptat})."); break; }
 
                 TxtKey.Text = HexUtil.Of(key);
-                Append($"Cheie derivata ({key.Length} octeti): " + HexUtil.Of(key));
+                Append($"Cheie derivata ({key.Length} octeti, lungime {lenIdx + 1}/{SeedKey.ShortLengths.Length}, umplere {variant}): " + HexUtil.Of(key));
 
                 var nrc = await KeyAsync(s, key, ct);
                 if (nrc == 0x00) { unlocked = true; break; }
                 if (nrc == 0x36) { Append("Prea multe incercari — ia contactul si reporneste."); break; }
                 if (nrc == 0x37) { Append("Astept 10 s pentru time delay."); await Task.Delay(10000, ct); }
-                if (nrc == 0x35 && seed.Length == 8 && variant < 2)
+
+                if (seed.Length == 8)
                 {
-                    variant++;
-                    Append($"Umplere refuzata — reiau cu varianta {variant + 1}.");
+                    if (nrc == 0x13 && lenIdx < SeedKey.ShortLengths.Length - 1)
+                    {
+                        lenIdx++;
+                        variant = 0;
+                        Append($"Lungime refuzata — trec la {SeedKey.ShortLengths[lenIdx]} octeti.");
+                    }
+                    else if (nrc == 0x35 && variant < 2)
+                    {
+                        variant++;
+                        Append($"Umplere refuzata — reiau cu varianta {variant}.");
+                    }
                 }
-                if (round == 4) break;
             }
 
             if (!unlocked) { Off(); return; }
@@ -457,7 +494,7 @@ public partial class EzsWindow : Window
         byte[] key;
         try { key = HexUtil.Parse(TxtKey.Text); }
         catch (FormatException ex) { Append(ex.Message); return; }
-        if (key.Length is not (16 or 64)) { Append($"Cheia are {key.Length} octeti, trebuie 16 sau 64."); return; }
+        if (key.Length is not (8 or 16 or 64)) { Append($"Cheia are {key.Length} octeti, trebuie 8, 16 sau 64."); return; }
         var nrc = await KeyAsync(s, key, CancellationToken.None);
         if (nrc == 0x00) Append("Cheie acceptata (67 3A).");
     }
@@ -504,11 +541,49 @@ public partial class EzsWindow : Window
         finally { BtnBatch.IsEnabled = true; }
     }
 
-    private void Lock_Click(object sender, RoutedEventArgs e) => _ = RunSeqAsync("INCHIDERE",
-        "0x04AF 0F 05 00 3F\n0x04D3 55 00 00 00 00 00 00 00\n0x02C0 00 80 65 09 02 00 00 00\n0x0607 02 3E 00 55 55 55 55 55");
+    private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x65, 0x06);
 
-    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = RunSeqAsync("DESCUIERE",
-        "0x04AF 0F 05 00 3F\n0x04D3 FF 00 00 00 00 00 00 00\n0x02C0 00 80 59 09 04 00 00 00\n0x0607 02 3E 00 55 55 55 55 55");
+    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x59, 0x0A);
+
+    /// <summary>Reproduce secventa telefonului: 4AF + 2C0 la 500 ms, grupul urca la 4 cadre, contor 0-3.</summary>
+    private async Task DoorBurstAsync(string name, byte groupBase, byte third)
+    {
+        if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
+        BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
+        try
+        {
+            _rx.Clear();
+            Append($"— {name}: 12 perechi 4AF + 2C0 la 500 ms, grup 0x{groupBase:X2} —");
+
+            for (var i = 0; i < 12; i++)
+            {
+                var act = new byte[] { 0x0F, 0x05, i == 0 ? (byte)0x00 : (byte)0x58, 0x3F };
+                await TxAsync(s, 0x4AF, act, 20, raw: true);
+
+                var payload = new byte[]
+                {
+                    0x00, 0x80, (byte)(groupBase + (i / 4)), third, (byte)(i & 0x03), 0x00, 0x00, 0x00
+                };
+                await TxAsync(s, 0x2C0, payload, 20, raw: true);
+
+                await Task.Delay(500);
+            }
+
+            _rx.Clear();
+            await CollectAsync(s, 800, CancellationToken.None);
+
+            var stare = "necunoscut (0x0307 fara stare)";
+            while (_rx.TryDequeue(out var f))
+            {
+                if (f.id != 0x0307 || f.d.Length < 2) continue;
+                if (f.d[1] == 0x11) stare = "INCUIAT";
+                else if (f.d[1] == 0x22) stare = "DESCUIAT";
+            }
+            Append($"— {name}: terminat, 0x0307 = {stare} —");
+        }
+        catch (Exception ex) { Append("Eroare: " + ex.Message); }
+        finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
+    }
 
     private async Task RunSeqAsync(string name, string seq)
     {
