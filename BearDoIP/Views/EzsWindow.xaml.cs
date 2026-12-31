@@ -22,6 +22,8 @@ public partial class EzsWindow : Window
     private MonitorWindow? _monWin;
     private StreamWriter? _sess;
     private readonly object _fileLock = new();
+    private bool _unlocked;
+    private int _burstCounter;
 
     public EzsWindow(DiagContext ctx)
     {
@@ -94,6 +96,15 @@ public partial class EzsWindow : Window
         ToFile($"TX {line}");
         var lines = CanFrames.Parse(line);
         await CanFrames.SendAsync(s, lines, Req, delayMs, _ => { }, CancellationToken.None);
+    }
+
+    /// <summary>Cadru brut cu lungimea exacta din captura, fara umplere cu 55. Pentru 4AF/4AE/2C0/4D3/4BD/50B.</summary>
+    private async Task RawAsync(DiagSession s, int id, string hex)
+    {
+        var line = $"0x{id:X3} {hex}";
+        ToFile($"TX {line}");
+        var lines = CanFrames.Parse(line);
+        await CanFrames.SendAsync(s, lines, Req, 0, _ => { }, CancellationToken.None);
     }
 
     private async Task CollectAsync(DiagSession s, int ms, CancellationToken ct)
@@ -369,6 +380,27 @@ public partial class EzsWindow : Window
         return 0xFF;
     }
 
+    /// <summary>Citeste DID 0x0307 prin UDS pe 0x607. 0x11 = incuiat, 0x22 = descuiat.</summary>
+    private async Task<string> ReadLockStateAsync(DiagSession s)
+    {
+        _rx.Clear();
+        await TxAsync(s, Req, new byte[] { 0x22, 0x03, 0x07 });
+        var f = await WaitFrameAsync(s, Resp, 1500, CancellationToken.None);
+        while (f != null && IsPending(f))
+            f = await WaitFrameAsync(s, Resp, 2500, CancellationToken.None);
+
+        if (f == null) return "fara raspuns la 22 03 07";
+        if (IsNrc(f)) return $"refuz {HexUtil.Of(f)} ({NrcText(NrcOf(f))})";
+        if (f.Length < 5 || f[1] != 0x62 || f[2] != 0x03 || f[3] != 0x07) return "raspuns neasteptat " + HexUtil.Of(f);
+
+        return f[4] switch
+        {
+            0x11 => "ÎNCUIAT",
+            0x22 => "DESCUIAT",
+            _ => $"necunoscut ({HexUtil.Of(f)})"
+        };
+    }
+
     private async void On_Click(object sender, RoutedEventArgs e)
     {
         if (_ezsCts != null) return;
@@ -446,6 +478,7 @@ public partial class EzsWindow : Window
 
             if (!unlocked) { Off(); return; }
 
+            _unlocked = true;
             LblStatus.Text = "EZS DEBLOCAT — sesiune activa";
             LblStatus.FontSize = 15;
             LblStatus.FontWeight = System.Windows.FontWeights.SemiBold;
@@ -464,6 +497,7 @@ public partial class EzsWindow : Window
     {
         var cts = _ezsCts;
         _ezsCts = null;
+        _unlocked = false;
         if (cts != null) { try { cts.Cancel(); } catch { } }
         lock (_fileLock) { try { _sess?.Dispose(); } catch { } _sess = null; }
         BtnOn.IsEnabled = true;
@@ -541,68 +575,68 @@ public partial class EzsWindow : Window
         finally { BtnBatch.IsEnabled = true; }
     }
 
-private int _burstCounter;
-
     private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x5D);
 
     private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x59);
 
     /// <summary>
-    /// Copia fidela a trenului cheii: 4AF 0F 05 00 3F + 2C0 00 80 (grup) 07 (contor) la ~140 ms,
-    /// cu 4D3 55 / 50B 00 0B 00 02 / 4BD 12 intercalate.
-    /// Incuiat: grup 5D. Descuiat: grup 59. Sub 07 in ambele. Contorul e continuu intre apasari, mod 7.
+    /// Copia fidela a trenului cheii, cu lungimile exacte: 4AF are 4 octeti, 4BD are 1 octet,
+    /// 4AE 3E 21 apare la ~70 ms dupa fiecare al doilea 4AF, 4D3 55 la fiecare ~560 ms, 50B la fiecare ~300 ms.
+    /// Cere sesiune extinsa deblocata. Incuiat: 5D. Descuiat: 59. Sub 07. Contor continuu, mod 7.
     /// </summary>
     private async Task DoorBurstAsync(string name, byte group)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
+        if (!_unlocked) { Append("EZS nu e deblocat — apasa „Deschide sesiune” si asteapta EZS DEBLOCAT."); return; }
+
         const byte sub = 0x07;
         BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
         try
         {
             _rx.Clear();
-            Append($"— {name}: 40 perechi 4AF + 2C0 la 140 ms, grup 0x{group:X2} sub 0x{sub:X2}, contor de la {_burstCounter:X2} —");
+            Append($"— {name}: 40 perechi la ~145 ms, grup 0x{group:X2} sub 0x{sub:X2}, contor de la {_burstCounter:X2} —");
+            Append($"— {name}: stare inainte = {await ReadLockStateAsync(s)} —");
 
             for (var i = 0; i < 40; i++)
             {
-                await TxAsync(s, 0x4AF, new byte[] { 0x0F, 0x05, 0x00, 0x3F }, 0, raw: true);
+                await RawAsync(s, 0x4AF, "0F 05 00 3F");
                 await Task.Delay(8);
 
                 if (i % 4 == 2)
                 {
-                    await TxAsync(s, 0x4D3, new byte[] { 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
+                    await RawAsync(s, 0x4D3, "55 00 00 00 00 00 00 00");
                     await Task.Delay(3);
                 }
 
-                var payload = new byte[] { 0x00, 0x80, group, sub, (byte)_burstCounter, 0x00, 0x00, 0x00 };
-                await TxAsync(s, 0x2C0, payload, 0, raw: true);
+                await RawAsync(s, 0x2C0, $"00 80 {group:X2} {sub:X2} {_burstCounter:X2} 00 00 00");
                 _burstCounter = (_burstCounter + 1) % 7;
 
-                await TxAsync(s, 0x50B, new byte[] { 0x00, 0x0B, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
+                if (i % 2 == 0)
+                    await RawAsync(s, 0x50B, "00 0B 00 02 00 00 00 00");
 
-                if (i % 3 == 1)
-                    await TxAsync(s, 0x4BD, new byte[] { 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
+                await Task.Delay(70);
 
-                await Task.Delay(140);
+                if (i % 2 == 1)
+                {
+                    await RawAsync(s, 0x4AE, "3E 21 00 00 00 00 00 00");
+                    await RawAsync(s, 0x4BD, "12");
+                }
+
+                await Task.Delay(64);
             }
 
-            _rx.Clear();
-            await TxAsync(s, 0x607, new byte[] { 0x22, 0x03, 0x07 }, 0, raw: true);
-            await CollectAsync(s, 900, CancellationToken.None);
+            await Task.Delay(300);
+            Append($"— {name}: terminat, stare dupa = {await ReadLockStateAsync(s)} —");
 
-            byte[]? stare = null;
-            while (_rx.TryDequeue(out var f))
-                if (f.id == 0x0307 && f.d.Length > 0) stare = f.d;
-
-            if (stare == null) Append($"— {name}: terminat, 0x0307 nu a fost văzut —");
-            else
-            {
-                var st = stare[0] switch { 0x11 => "ÎNCUIAT", 0x22 => "DESCUIAT", _ => "necunoscut" };
-                Append($"— {name}: terminat, 0x0307 = {HexUtil.Of(stare)} ({st}) —");
-            }
+            byte[]? b = null;
+            while (_rx.TryDequeue(out var x))
+                if (x.id == 0x30B) b = x.d;
+            if (b != null) Append($"— {name}: 0x30B = {HexUtil.Of(b)} —");
         }
         catch (Exception ex) { Append($"{name}: {ex.Message}"); }
         finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
     }
+
     private async Task RunSeqAsync(string name, string seq)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
