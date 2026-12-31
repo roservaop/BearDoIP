@@ -95,7 +95,7 @@ public partial class EzsWindow : Window
         var line = $"0x{id:X3} {HexUtil.Of(frame)}";
         ToFile($"TX {line}");
         var lines = CanFrames.Parse(line);
-        await CanFrames.SendAsync(s, lines, Req, delayMs, _ => { }, CancellationToken.None);
+        await CanFrames.SendAsync(s, lines, id, delayMs, _ => { }, CancellationToken.None);
     }
 
     /// <summary>Cadru brut cu lungimea exacta din captura, fara umplere cu 55. Pentru 4AF/4AE/2C0/4D3/4BD/50B.</summary>
@@ -104,7 +104,7 @@ public partial class EzsWindow : Window
         var line = $"0x{id:X3} {hex}";
         ToFile($"TX {line}");
         var lines = CanFrames.Parse(line);
-        await CanFrames.SendAsync(s, lines, Req, 0, _ => { }, CancellationToken.None);
+        await CanFrames.SendAsync(s, lines, id, 0, _ => { }, CancellationToken.None);
     }
 
     private async Task CollectAsync(DiagSession s, int ms, CancellationToken ct)
@@ -380,24 +380,20 @@ public partial class EzsWindow : Window
         return 0xFF;
     }
 
-    /// <summary>Citeste DID 0x0307 prin UDS pe 0x607. 0x11 = incuiat, 0x22 = descuiat.</summary>
+    /// <summary>Starea din 0x30B octet 1 (02 incuiat / 03 descuiat). DID 0x0307 nu e citibil pe FBS4 (NRC 31).</summary>
     private async Task<string> ReadLockStateAsync(DiagSession s)
     {
         _rx.Clear();
-        await TxAsync(s, Req, new byte[] { 0x22, 0x03, 0x07 });
-        var f = await WaitFrameAsync(s, Resp, 1500, CancellationToken.None);
-        while (f != null && IsPending(f))
-            f = await WaitFrameAsync(s, Resp, 2500, CancellationToken.None);
-
-        if (f == null) return "fara raspuns la 22 03 07";
-        if (IsNrc(f)) return $"refuz {HexUtil.Of(f)} ({NrcText(NrcOf(f))})";
-        if (f.Length < 5 || f[1] != 0x62 || f[2] != 0x03 || f[3] != 0x07) return "raspuns neasteptat " + HexUtil.Of(f);
-
-        return f[4] switch
+        await CollectAsync(s, 700, CancellationToken.None);
+        byte[]? b = null;
+        while (_rx.TryDequeue(out var x))
+            if (x.id == 0x30B) b = x.d;
+        if (b == null || b.Length < 2) return "0x30B nu a fost văzut";
+        return b[1] switch
         {
-            0x11 => "ÎNCUIAT",
-            0x22 => "DESCUIAT",
-            _ => $"necunoscut ({HexUtil.Of(f)})"
+            0x02 => "ÎNCUIAT",
+            0x03 => "DESCUIAT",
+            _ => $"necunoscut (0x30B = {HexUtil.Of(b)})"
         };
     }
 
@@ -561,15 +557,52 @@ public partial class EzsWindow : Window
     private async void Batch_Click(object sender, RoutedEventArgs e)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
-        var lines = CanFrames.Parse(TxtBatch.Text);
-        if (lines.Count == 0) { Append("Nimic de trimis."); return; }
-        var delay = int.TryParse(TxtDelay.Text, out var d) ? Math.Max(0, d) : 30;
+        var linii = TxtBatch.Text.Split('\n');
+        var implicitMs = int.TryParse(TxtDelay.Text, out var d) ? Math.Max(0, d) : 30;
         BtnBatch.IsEnabled = false;
+        var trimise = 0;
+        var esuate = 0;
         try
         {
-            Append($"— lot: {lines.Count} linii —");
-            var (sent, failed) = await CanFrames.SendAsync(s, lines, Req, delay, Append, CancellationToken.None);
-            Append($"— lot terminat: {sent} trimise, {failed} esuate —");
+            Append($"— lot: {linii.Length} linii, pauza implicita {implicitMs} ms —");
+            foreach (var brut in linii)
+            {
+                var linie = brut.Trim();
+                if (linie.Length == 0) continue;
+
+                if (linie[0] == '@')
+                {
+                    if (int.TryParse(linie[1..], out var pauza)) await Task.Delay(Math.Max(0, pauza));
+                    continue;
+                }
+
+                var cap = linie.Split(' ', 2)[0];
+                int id;
+                try
+                {
+                    id = Convert.ToInt32(cap.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? cap[2..] : cap, 16);
+                }
+                catch { esuate++; Append($"✗ {linie} — ID invalid"); continue; }
+
+                var cadre = CanFrames.Parse(linie);
+                if (cadre.Count == 0 || cadre[0].Error != null) { esuate++; Append($"✗ {linie} — {cadre.FirstOrDefault()?.Error}"); continue; }
+
+                try
+                {
+                    await CanFrames.SendAsync(s, cadre, id, 0, _ => { }, CancellationToken.None);
+                    trimise++;
+                    Append($"→ {linie}");
+                }
+                catch (Exception ex) { esuate++; Append($"✗ {linie} — {ex.Message}"); continue; }
+
+                _rx.Clear();
+                await CollectAsync(s, 20, CancellationToken.None);
+                while (_rx.TryDequeue(out var f))
+                    Append($"   RX 0x{f.id:X3} {HexUtil.Of(f.d)}");
+
+                await Task.Delay(implicitMs);
+            }
+            Append($"— lot terminat: {trimise} trimise, {esuate} esuate —");
         }
         catch (Exception ex) { Append("Lot: " + ex.Message); }
         finally { BtnBatch.IsEnabled = true; }
