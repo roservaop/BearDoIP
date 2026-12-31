@@ -402,14 +402,7 @@ public partial class EzsWindow : Window
     private static string StateText(byte[] b)
     {
         if (b.Length < 3) return HexUtil.Of(b);
-        var label = b[1] switch
-        {
-            0x02 => "octet1 0x02 (ipoteza veche: incuiat)",
-            0x03 => "octet1 0x03 (ipoteza veche: descuiat)",
-            0x30 => "octet1 0x30 (nu se potriveste cu ipoteza)",
-            _ => "octet1 necunoscut"
-        };
-        return $"{label}, octet2 0x{b[2]:X2}, cadru {HexUtil.Of(b)}";
+        return $"contor {b[1]:X2}{b[2]:X2}";
     }
 
     private async void On_Click(object sender, RoutedEventArgs e)
@@ -626,32 +619,32 @@ public partial class EzsWindow : Window
         finally { BtnBatch.IsEnabled = true; }
     }
 
-    private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x5D);
+    private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", true);
 
-    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x59);
-
-    /// <summary>
-    /// Copia fidela a trenului cheii, cu lungimile exacte: 4AF are 4 octeti, 4BD are 1 octet,
-    /// 4AE 3E 21 apare la ~70 ms dupa fiecare al doilea 4AF, 4D3 55 la fiecare ~560 ms, 50B la fiecare ~300 ms.
-    /// Cere sesiune extinsa deblocata. Incuiat: 5D. Descuiat: 59. Sub 07. Contor continuu, mod 7.
+    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", false);
+  /// <summary>
+    /// Copia fidela a trenului din Xentry: 4AF are 4 octeti, 4BD are 1 octet,
+    /// 4AE 3E 21 dupa fiecare al doilea 4AF, 4D3 55 la fiecare al patrulea, 50B la fiecare al doilea.
+    /// Octetul 3 din 2C0: 07 deschidere, 08 inchidere. Octetul 2: 55. Contor continuu mod 7. ~500 ms per pereche.
     /// </summary>
-    private async Task DoorBurstAsync(string name, byte group)
+    private async Task DoorBurstAsync(string name, bool close)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
         if (!_unlocked) { Append("EZS nu e deblocat — apasa „Deschide sesiune” si asteapta EZS DEBLOCAT."); return; }
 
-        const byte sub = 0x07;
+        const byte group = 0x55;
+        var dir = close ? (byte)0x08 : (byte)0x07;
         BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
         try
         {
             _rx.Clear();
-            Append($"— {name}: 40 perechi la ~145 ms, grup 0x{group:X2} sub 0x{sub:X2}, contor de la {_burstCounter:X2} —");
-            Append($"— {name}: stare inainte = {await ReadLockStateAsync(s)} —");
+            Append($"— {name}: 8 perechi la ~500 ms, 55 {dir:X2}, contor de la {_burstCounter:X2} —");
+            Append($"— {name}: 0x30B inainte = {await ReadLockStateAsync(s)} —");
 
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < 8; i++)
             {
                 await RawAsync(s, 0x4AF, "0F 05 00 3F");
-                await Task.Delay(8);
+                await Task.Delay(10);
 
                 if (i % 4 == 2)
                 {
@@ -659,13 +652,13 @@ public partial class EzsWindow : Window
                     await Task.Delay(3);
                 }
 
-                await RawAsync(s, 0x2C0, $"00 80 {group:X2} {sub:X2} {_burstCounter:X2} 00 00 00");
+                await RawAsync(s, 0x2C0, $"00 80 {group:X2} {dir:X2} {_burstCounter:X2} 00 00 00");
                 _burstCounter = (_burstCounter + 1) % 7;
 
                 if (i % 2 == 0)
                     await RawAsync(s, 0x50B, "00 0B 00 02 00 00 00 00");
 
-                await Task.Delay(70);
+                await Task.Delay(400);
 
                 if (i % 2 == 1)
                 {
@@ -673,11 +666,11 @@ public partial class EzsWindow : Window
                     await RawAsync(s, 0x4BD, "12");
                 }
 
-                await Task.Delay(64);
+                await Task.Delay(80);
             }
 
-            await Task.Delay(300);
-            Append($"— {name}: terminat, stare dupa = {await ReadLockStateAsync(s)} —");
+            await Task.Delay(400);
+            Append($"— {name}: terminat, 0x30B dupa = {await ReadLockStateAsync(s)} —");
         }
         catch (Exception ex) { Append($"{name}: {ex.Message}"); }
         finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
