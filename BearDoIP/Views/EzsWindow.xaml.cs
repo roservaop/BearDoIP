@@ -23,6 +23,8 @@ public partial class EzsWindow : Window
     private StreamWriter? _sess;
     private readonly object _fileLock = new();
     private bool _unlocked;
+    private readonly SemaphoreSlim _bus = new(1, 1);
+    private volatile bool _burst;
 
     public EzsWindow(DiagContext ctx)
     {
@@ -53,7 +55,7 @@ public partial class EzsWindow : Window
 
     private void Append(string s)
     {
-        if (!Dispatcher.CheckAccess()) { Dispatcher.InvokeAsync(() => Append(s)); return; }
+        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.InvokeAsync(() => Append(s)); return; }
         if (TxtLog.Text.Length > 400_000) TxtLog.Text = TxtLog.Text[^200_000..];
         TxtLog.AppendText($"{DateTime.Now:HH:mm:ss.fff}  {s}\n");
         TxtLog.ScrollToEnd();
@@ -94,7 +96,9 @@ public partial class EzsWindow : Window
         var line = $"0x{id:X3} {HexUtil.Of(frame)}";
         ToFile($"TX {line}");
         var lines = CanFrames.Parse(line);
-        await CanFrames.SendAsync(s, lines, id, delayMs, _ => { }, CancellationToken.None);
+        await _bus.WaitAsync();
+        try { await CanFrames.SendAsync(s, lines, id, delayMs, _ => { }, CancellationToken.None); }
+        finally { _bus.Release(); }
     }
 
     /// <summary>Cadru brut cu lungimea exacta din captura, fara umplere cu 55. Pentru 4AF/4AE/2C0/4D3/4BD/50B.</summary>
@@ -103,7 +107,9 @@ public partial class EzsWindow : Window
         var line = $"0x{id:X3} {hex}";
         ToFile($"TX {line}");
         var lines = CanFrames.Parse(line);
-        await CanFrames.SendAsync(s, lines, id, 0, _ => { }, CancellationToken.None);
+        await _bus.WaitAsync();
+        try { await CanFrames.SendAsync(s, lines, id, 0, _ => { }, CancellationToken.None); }
+        finally { _bus.Release(); }
     }
 
     /// <summary>
@@ -113,6 +119,7 @@ public partial class EzsWindow : Window
     private async Task CollectAsync(DiagSession s, int ms, CancellationToken ct)
     {
         if (_recCts != null) { await Task.Delay(ms, ct); return; }
+        await _bus.WaitAsync(ct);
         try
         {
             await s.RunAsync(u => u.MonitorRaw((id, d) =>
@@ -123,6 +130,7 @@ public partial class EzsWindow : Window
         }
         catch (OperationCanceledException) { throw; }
         catch { }
+        finally { _bus.Release(); }
     }
 
     private async Task<byte[]?> WaitFrameAsync(DiagSession s, int id, int timeoutMs, CancellationToken ct, bool skipTp = true)
@@ -157,12 +165,13 @@ public partial class EzsWindow : Window
                 while (!ct.IsCancellationRequested)
                 {
                     await Task.Delay(2000, ct);
+                    if (_burst) continue;
                     await TxAsync(s, Req, new byte[] { 0x3E, 0x00 });
                 }
             }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
-            catch (Exception ex) { Dispatcher.InvokeAsync(() => Append("Mentinere: " + ex.Message)); }
+            catch (Exception ex) { _ = Dispatcher.InvokeAsync(() => Append("Mentinere: " + ex.Message)); }
         }, ct);
     }
 
@@ -484,6 +493,7 @@ public partial class EzsWindow : Window
         var cts = _ezsCts;
         _ezsCts = null;
         _unlocked = false;
+        _burst = false;
         StopRecorder();
         if (cts != null) { try { cts.Cancel(); } catch { } }
         lock (_fileLock) { try { _sess?.Dispose(); } catch { } _sess = null; }
@@ -582,8 +592,13 @@ public partial class EzsWindow : Window
 
                 try
                 {
-                    await Task.Run(async () => await CanFrames.SendAsync(s, cadre, id, 0,
-                        t => ToFile("TX " + t), CancellationToken.None));
+                    await _bus.WaitAsync();
+                    try
+                    {
+                        await Task.Run(async () => await CanFrames.SendAsync(s, cadre, id, 0,
+                            t => ToFile("TX " + t), CancellationToken.None));
+                    }
+                    finally { _bus.Release(); }
                     trimise++;
                     Append($"→ {linie}");
                 }
@@ -606,35 +621,74 @@ public partial class EzsWindow : Window
 
     private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x07);
 
-    /// <summary>Tren ca la Xentry, trimis de pe alt fir. Porneste singur inregistratorul daca nu ruleaza.</summary>
+    /// <summary>Comanda de actionare ca la Xentry: IO control D004, apoi tren 4AF+2C0 cu octetul 2 din traficul viu.</summary>
     private async Task DoorBurstAsync(string name, byte dir)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
         if (!_unlocked) { Append("Sesiunea nu e deblocata — apasa Conectare directa la EZS."); return; }
+        if (_burst) { Append("Trenul anterior inca ruleaza."); return; }
+
+        _burst = true;
         StartRecorder(s);
         BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
         var ct = CancellationToken.None;
-        var log = new Action<string>(t =>
-        {
-            ToFile("TX " + t);
-            Dispatcher.InvokeAsync(() => Append("→ " + t));
-        });
+        var trimise = 0;
         try
         {
-            Append($"— {name}: 40 perechi 4AF+2C0 la 500 ms —");
+            Append($"— {name}: 2F D0 04 03 01 00 —");
+            await TxAsync(s, Req, new byte[] { 0x2F, 0xD0, 0x04, 0x03, 0x01, 0x00 });
+            await Task.Delay(150);
+            while (_rx.TryDequeue(out var f0))
+                if (f0.id == Resp) Append($"   RX 0x{f0.id:X3} {HexUtil.Of(f0.d)}");
+
+            var b2 = (byte)0x55;
+            var pana = DateTime.UtcNow.AddMilliseconds(1000);
+            while (DateTime.UtcNow < pana)
+            {
+                var gasit = false;
+                while (_rx.TryDequeue(out var f1))
+                    if (f1.id == 0x2C0 && f1.d.Length > 2) { b2 = f1.d[2]; gasit = true; }
+                if (gasit) break;
+                await Task.Delay(60, ct);
+            }
+            Append($"— {name}: 40 perechi 4AF+2C0, octet 2 viu = {b2:X2} —");
+
+            var ultimulTp = DateTime.UtcNow;
             for (var i = 0; i < 40; i++)
             {
-                var bg = await WaitFrameAsync(s, 0x2C0, 1200, ct);
-                var b2 = bg is { Length: > 2 } ? bg[2] : (byte)0x55;
+                while (_rx.TryDequeue(out var f2))
+                    if (f2.id == 0x2C0 && f2.d.Length > 2) b2 = f2.d[2];
+
                 var txt = $"0x04AF 0F 05 00 3F\n0x02C0 00 80 {b2:X2} {dir:X2} {(i % 7):X2} 00 00 00";
-                await Task.Run(async () => await CanFrames.SendAsync(s, CanFrames.Parse(txt), Req, 15, log, ct));
-                if (i % 5 == 4) Append($"  {i + 1}/40");
+                if (i % 6 == 5) txt += "\n0x04D3 55 00 00 00 00 00 00 00";
+
+                try
+                {
+                    await _bus.WaitAsync(ct);
+                    try
+                    {
+                        var cadre = CanFrames.Parse(txt);
+                        await Task.Run(async () => await CanFrames.SendAsync(s, cadre, Req, 15,
+                            t => ToFile("TX " + t), ct));
+                        trimise++;
+                        _ = Dispatcher.InvokeAsync(() => Append($"→ 4AF + 2C0 {b2:X2} {dir:X2} {(i % 7):X2}"));
+                    }
+                    finally { _bus.Release(); }
+                }
+                catch (Exception ex) { Append($"   perechea {i + 1}: {ex.Message}"); }
+
+                if ((DateTime.UtcNow - ultimulTp).TotalMilliseconds > 2000)
+                {
+                    ultimulTp = DateTime.UtcNow;
+                    try { await TxAsync(s, Req, new byte[] { 0x3E, 0x00 }); } catch { }
+                }
+
                 await Task.Delay(350);
             }
-            Append($"— {name}: tren terminat —");
+            Append($"— {name}: terminat, {trimise}/40 perechi trimise —");
         }
         catch (Exception ex) { Append("Eroare: " + ex.Message); }
-        finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
+        finally { _burst = false; BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
     }
 
     private async Task RunSeqAsync(string name, string seq)
@@ -677,20 +731,27 @@ public partial class EzsWindow : Window
             try
             {
                 while (!ct.IsCancellationRequested)
-                    await s.RunAsync(u => u.MonitorRaw((id, d) =>
+                {
+                    await _bus.WaitAsync(ct);
+                    try
                     {
-                        if (_rx.Count > 4000) _rx.TryDequeue(out _);
-                        _rx.Enqueue((id, d));
-                        ToFile($"RX 0x{id:X3} {HexUtil.Of(d)}");
-                        if (id is 0x2C0 or 0x4AF or 0x4AE or 0x4D3 or 0x4BD or 0x50B or 0x30B or 0x587 or 0x607)
-                            Dispatcher.InvokeAsync(() => Append($"   RX 0x{id:X3} {HexUtil.Of(d)}"));
-                    }, 500, ct), ct);
+                        await s.RunAsync(u => u.MonitorRaw((id, d) =>
+                        {
+                            if (_rx.Count > 4000) _rx.TryDequeue(out _);
+                            _rx.Enqueue((id, d));
+                            ToFile($"RX 0x{id:X3} {HexUtil.Of(d)}");
+                            if (id is 0x2C0 or 0x4AF or 0x4AE or 0x4D3 or 0x4BD or 0x50B or 0x30B or 0x587 or 0x607)
+                                _ = Dispatcher.InvokeAsync(() => Append($"   RX 0x{id:X3} {HexUtil.Of(d)}"));
+                        }, 150, ct), ct);
+                    }
+                    finally { _bus.Release(); }
+                }
             }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
             catch (Exception ex)
             {
-                Dispatcher.InvokeAsync(() =>
+                _ = Dispatcher.InvokeAsync(() =>
                 {
                     Append("Monitor: " + ex.Message);
                     if (ReferenceEquals(_recCts, cts)) _recCts = null;
