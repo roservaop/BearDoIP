@@ -541,45 +541,61 @@ public partial class EzsWindow : Window
         finally { BtnBatch.IsEnabled = true; }
     }
 
-    private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x65, 0x06);
+   private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x65);
 
-    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x59, 0x0A);
+    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x59);
 
-    /// <summary>Reproduce secventa telefonului: 4AF + 2C0 la 500 ms, grupul urca la 4 cadre, contor 0-3.</summary>
-    private async Task DoorBurstAsync(string name, byte groupBase, byte third)
+    /// <summary>
+    /// Copia fidela a trenului trimis de telefon: 4AF + 2C0 la ~100 ms, grup constant (65 incuiat / 59 descuiat),
+    /// contor care urca de la 01, cu 4D3 55 / 4BD 12 / 50B 00 0B 00 02 intercalate.
+    /// </summary>
+    private async Task DoorBurstAsync(string name, byte group)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
+        var lockCmd = group >= 0x60;
         BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
         try
         {
             _rx.Clear();
-            Append($"— {name}: 12 perechi 4AF + 2C0 la 500 ms, grup 0x{groupBase:X2} —");
+            Append($"— {name}: 40 perechi 4AF + 2C0 la 100 ms, grup 0x{group:X2}, contor de la 01 —");
 
-            for (var i = 0; i < 12; i++)
+            var counter = 1;
+            for (var i = 0; i < 40; i++)
             {
-                var act = new byte[] { 0x0F, 0x05, i == 0 ? (byte)0x00 : (byte)0x58, 0x3F };
-                await TxAsync(s, 0x4AF, act, 20, raw: true);
+                var act = new byte[] { 0x0F, 0x05, (byte)(lockCmd && i > 0 ? 0x58 : 0x00), 0x3F };
+                await TxAsync(s, 0x4AF, act, 0, raw: true);
+                await Task.Delay(8);
 
-                var payload = new byte[]
+                if (i % 4 == 1)
                 {
-                    0x00, 0x80, (byte)(groupBase + (i / 4)), third, (byte)(i & 0x03), 0x00, 0x00, 0x00
-                };
-                await TxAsync(s, 0x2C0, payload, 20, raw: true);
+                    await TxAsync(s, 0x4D3, new byte[] { 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
+                    await Task.Delay(4);
+                }
 
-                await Task.Delay(500);
+                var payload = new byte[] { 0x00, 0x80, group, 0x06, (byte)counter, 0x00, 0x00, 0x00 };
+                await TxAsync(s, 0x2C0, payload, 0, raw: true);
+                counter = (counter + 1) & 0xFF;
+
+                if (i % 2 == 1)
+                    await TxAsync(s, 0x4BD, new byte[] { 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
+                else
+                    await TxAsync(s, 0x50B, new byte[] { 0x00, 0x0B, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
+
+                await Task.Delay(100);
             }
 
             _rx.Clear();
             await CollectAsync(s, 800, CancellationToken.None);
 
-            var stare = "necunoscut (0x0307 fara stare)";
+            var stare = "necunoscut (0x30B fara stare)";
             while (_rx.TryDequeue(out var f))
             {
-                if (f.id != 0x0307 || f.d.Length < 2) continue;
-                if (f.d[1] == 0x11) stare = "INCUIAT";
-                else if (f.d[1] == 0x22) stare = "DESCUIAT";
+                if (f.id != 0x030B || f.d.Length < 2) continue;
+                if (f.d[1] == 0x2B) stare = "INCUIAT";
+                else if (f.d[1] == 0x2E) stare = "DESCUIAT";
+                else stare = $"necunoscut (0x{f.d[1]:X2})";
             }
-            Append($"— {name}: terminat, 0x0307 = {stare} —");
+            Append($"— {name}: terminat, 0x30B = {stare} —");
         }
         catch (Exception ex) { Append("Eroare: " + ex.Message); }
         finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
