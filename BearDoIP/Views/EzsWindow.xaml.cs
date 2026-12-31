@@ -19,7 +19,7 @@ public partial class EzsWindow : Window
     private readonly DiagContext _ctx;
     private readonly ConcurrentQueue<(int id, byte[] d)> _rx = new();
     private CancellationTokenSource? _ezsCts;
-    private MonitorWindow? _monWin;
+    private CancellationTokenSource? _recCts;
     private StreamWriter? _sess;
     private readonly object _fileLock = new();
     private bool _unlocked;
@@ -107,8 +107,13 @@ public partial class EzsWindow : Window
         await CanFrames.SendAsync(s, lines, id, 0, _ => { }, CancellationToken.None);
     }
 
+    /// <summary>
+    /// Umple coada _rx. Daca inregistratorul ruleaza, el e singurul care citeste canalul,
+    /// deci aici doar asteptam ca sa nu avem doua MonitorRaw simultane care isi fura cadrele.
+    /// </summary>
     private async Task CollectAsync(DiagSession s, int ms, CancellationToken ct)
     {
+        if (_recCts != null) { await Task.Delay(ms, ct); return; }
         try
         {
             await s.RunAsync(u => u.MonitorRaw((id, d) =>
@@ -145,6 +150,7 @@ public partial class EzsWindow : Window
 
     private void StartKeepAlive(DiagSession s, CancellationToken ct)
     {
+        StartRecorder(s);
         _ = Task.Run(async () =>
         {
             try
@@ -380,21 +386,30 @@ public partial class EzsWindow : Window
         return 0xFF;
     }
 
-    /// <summary>Starea din 0x30B octet 1 (02 incuiat / 03 descuiat). DID 0x0307 nu e citibil pe FBS4 (NRC 31).</summary>
+    /// <summary>Ultimul 0x30B din trafic. Nu porneste al doilea MonitorRaw: daca inregistratorul ruleaza, citeste din coada lui.</summary>
     private async Task<string> ReadLockStateAsync(DiagSession s)
     {
         _rx.Clear();
-        await CollectAsync(s, 700, CancellationToken.None);
+        if (_recCts == null) await CollectAsync(s, 700, CancellationToken.None);
+        else await Task.Delay(700);
+
         byte[]? b = null;
         while (_rx.TryDequeue(out var x))
             if (x.id == 0x30B) b = x.d;
-        if (b == null || b.Length < 2) return "0x30B nu a fost văzut";
-        return b[1] switch
+        return b == null ? "0x30B nu a fost vazut" : StateText(b);
+    }
+
+    private static string StateText(byte[] b)
+    {
+        if (b.Length < 3) return HexUtil.Of(b);
+        var label = b[1] switch
         {
-            0x02 => "ÎNCUIAT",
-            0x03 => "DESCUIAT",
-            _ => $"necunoscut (0x30B = {HexUtil.Of(b)})"
+            0x02 => "octet1 0x02 (ipoteza veche: incuiat)",
+            0x03 => "octet1 0x03 (ipoteza veche: descuiat)",
+            0x30 => "octet1 0x30 (nu se potriveste cu ipoteza)",
+            _ => "octet1 necunoscut"
         };
+        return $"{label}, octet2 0x{b[2]:X2}, cadru {HexUtil.Of(b)}";
     }
 
     private async void On_Click(object sender, RoutedEventArgs e)
@@ -407,6 +422,8 @@ public partial class EzsWindow : Window
         BtnOn.IsEnabled = false;
         BtnOff.IsEnabled = true;
         LblStatus.Text = "Deschid sesiune...";
+        LblStatus.FontSize = 12;
+        LblStatus.FontWeight = System.Windows.FontWeights.Normal;
         LblStatus.Foreground = System.Windows.Media.Brushes.Gray;
         TxtSeed.Text = string.Empty;
         TxtKey.Text = string.Empty;
@@ -479,7 +496,7 @@ public partial class EzsWindow : Window
             LblStatus.FontSize = 15;
             LblStatus.FontWeight = System.Windows.FontWeights.SemiBold;
             LblStatus.Foreground = System.Windows.Media.Brushes.MediumSeaGreen;
-            Append("EZS DEBLOCAT. Mentin sesiunea cu tester prezent la 2 s.");
+            Append("EZS DEBLOCAT. Mentin sesiunea cu tester prezent la 2 s. Inregistratorul e pornit.");
             _ctx.Log("EZS: DEBLOCAT — tester prezent activ");
 
             StartKeepAlive(s, ct);
@@ -494,6 +511,7 @@ public partial class EzsWindow : Window
         var cts = _ezsCts;
         _ezsCts = null;
         _unlocked = false;
+        StopRecorder();
         if (cts != null) { try { cts.Cancel(); } catch { } }
         lock (_fileLock) { try { _sess?.Dispose(); } catch { } _sess = null; }
         BtnOn.IsEnabled = true;
@@ -660,11 +678,6 @@ public partial class EzsWindow : Window
 
             await Task.Delay(300);
             Append($"— {name}: terminat, stare dupa = {await ReadLockStateAsync(s)} —");
-
-            byte[]? b = null;
-            while (_rx.TryDequeue(out var x))
-                if (x.id == 0x30B) b = x.d;
-            if (b != null) Append($"— {name}: 0x30B = {HexUtil.Of(b)} —");
         }
         catch (Exception ex) { Append($"{name}: {ex.Message}"); }
         finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
@@ -685,15 +698,59 @@ public partial class EzsWindow : Window
         finally { BtnLock.IsEnabled = BtnUnlock.IsEnabled = true; }
     }
 
-    private void Monitor_Click(object sender, RoutedEventArgs e) => EnsureMonitor();
-
-    private MonitorWindow EnsureMonitor()
+    private void Monitor_Click(object sender, RoutedEventArgs e)
     {
-        if (_monWin != null) { _monWin.Activate(); return _monWin; }
-        _monWin = new MonitorWindow(_ctx);
-        _monWin.Closed += (_, _) => _monWin = null;
-        _monWin.Show();
-        return _monWin;
+        if (_recCts != null)
+        {
+            StopRecorder();
+            Append("— monitor oprit —");
+            return;
+        }
+        if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
+        StartRecorder(s);
+        Append("— monitor pornit: se scrie in log si in CSV —");
+    }
+
+    /// <summary>Singurul cititor al canalului cat timp ruleaza. Alimenteaza _rx si CSV-ul, filtreaza doar afisarea.</summary>
+    private void StartRecorder(DiagSession s)
+    {
+        if (_recCts != null) return;
+        var cts = new CancellationTokenSource();
+        _recCts = cts;
+        var ct = cts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                    await s.RunAsync(u => u.MonitorRaw((id, d) =>
+                    {
+                        if (_rx.Count > 4000) _rx.TryDequeue(out _);
+                        _rx.Enqueue((id, d));
+                        ToFile($"RX 0x{id:X3} {HexUtil.Of(d)}");
+                        if (id is 0x2C0 or 0x4AF or 0x4AE or 0x4D3 or 0x4BD or 0x50B or 0x30B or 0x587 or 0x607)
+                            Dispatcher.InvokeAsync(() => Append($"   RX 0x{id:X3} {HexUtil.Of(d)}"));
+                    }, 500, ct), ct);
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex)
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    Append("Monitor: " + ex.Message);
+                    if (ReferenceEquals(_recCts, cts)) _recCts = null;
+                });
+            }
+            finally { cts.Dispose(); }
+        }, ct);
+    }
+
+    private void StopRecorder()
+    {
+        var c = _recCts;
+        _recCts = null;
+        if (c != null) { try { c.Cancel(); } catch { } }
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => TxtLog.Clear();
