@@ -541,45 +541,43 @@ public partial class EzsWindow : Window
         finally { BtnBatch.IsEnabled = true; }
     }
 
-   private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x65);
+private void Lock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("INCHIDERE", 0x61, 0x07, 0);
 
-    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x59);
+    private void Unlock_Click(object sender, RoutedEventArgs e) => _ = DoorBurstAsync("DESCUIERE", 0x59, 0x06, 1);
 
     /// <summary>
-    /// Copia fidela a trenului trimis de telefon: 4AF + 2C0 la ~100 ms, grup constant (65 incuiat / 59 descuiat),
-    /// contor care urca de la 01, cu 4D3 55 / 4BD 12 / 50B 00 0B 00 02 intercalate.
+    /// Copia fidela a trenului telefonului: 4AF 0F 05 00 3F + 2C0 00 80 (grup) (sub) (contor) la ~100 ms,
+    /// cu 4D3 55 / 4BD 12 / 50B 00 0B 00 02 intercalate.
+    /// Incuiat: grup 61, sub 07, contor de la 00. Descuiat: grup 59, sub 06, contor de la 01.
     /// </summary>
-    private async Task DoorBurstAsync(string name, byte group)
+    private async Task DoorBurstAsync(string name, byte group, byte sub, int startCounter)
     {
         if (_ctx.Session is not { } s) { Append("Neconectat."); return; }
-        var lockCmd = group >= 0x60;
         BtnLock.IsEnabled = BtnUnlock.IsEnabled = false;
         try
         {
             _rx.Clear();
-            Append($"— {name}: 40 perechi 4AF + 2C0 la 100 ms, grup 0x{group:X2}, contor de la 01 —");
+            Append($"— {name}: 40 perechi 4AF + 2C0 la 100 ms, grup 0x{group:X2} sub 0x{sub:X2} —");
 
-            var counter = 1;
+            var counter = startCounter;
             for (var i = 0; i < 40; i++)
             {
-                var act = new byte[] { 0x0F, 0x05, (byte)(lockCmd && i > 0 ? 0x58 : 0x00), 0x3F };
-                await TxAsync(s, 0x4AF, act, 0, raw: true);
+                await TxAsync(s, 0x4AF, new byte[] { 0x0F, 0x05, 0x00, 0x3F }, 0, raw: true);
                 await Task.Delay(8);
 
-                if (i % 4 == 1)
+                if (i == 0 || i % 4 == 1)
                 {
                     await TxAsync(s, 0x4D3, new byte[] { 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
                     await Task.Delay(4);
                 }
 
-                var payload = new byte[] { 0x00, 0x80, group, 0x06, (byte)counter, 0x00, 0x00, 0x00 };
+                var payload = new byte[] { 0x00, 0x80, group, sub, (byte)counter, 0x00, 0x00, 0x00 };
                 await TxAsync(s, 0x2C0, payload, 0, raw: true);
-                counter = (counter + 1) & 0xFF;
+                counter = (counter + 1) % 7;
 
+                await TxAsync(s, 0x50B, new byte[] { 0x00, 0x0B, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
                 if (i % 2 == 1)
                     await TxAsync(s, 0x4BD, new byte[] { 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
-                else
-                    await TxAsync(s, 0x50B, new byte[] { 0x00, 0x0B, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00 }, 0, raw: true);
 
                 await Task.Delay(100);
             }
@@ -587,13 +585,15 @@ public partial class EzsWindow : Window
             _rx.Clear();
             await CollectAsync(s, 800, CancellationToken.None);
 
-            var stare = "necunoscut (0x30B fara stare)";
+            var stare = "necunoscut (0x30B fara 2B/2E)";
             while (_rx.TryDequeue(out var f))
             {
-                if (f.id != 0x030B || f.d.Length < 2) continue;
-                if (f.d[1] == 0x2B) stare = "INCUIAT";
-                else if (f.d[1] == 0x2E) stare = "DESCUIAT";
-                else stare = $"necunoscut (0x{f.d[1]:X2})";
+                if (f.id != 0x030B) continue;
+                for (var b = 0; b < Math.Min(4, f.d.Length); b++)
+                {
+                    if (f.d[b] == 0x2B) { stare = "INCUIAT"; break; }
+                    if (f.d[b] == 0x2E) { stare = "DESCUIAT"; break; }
+                }
             }
             Append($"— {name}: terminat, 0x30B = {stare} —");
         }
