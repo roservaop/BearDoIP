@@ -14,6 +14,9 @@ public static class SeedKey
     public const string TestSeedHex = "8C9360E24EC169AC429602011E4DDE4F477060F6C4055423652D6B888B83CCE0";
     public const string TestKeyHex  = "CF1148393BB6AE889AB5FC5AC019861340611CBD5F5D705A6B94C852648537180D89FBBC05E7BB9E84B96987EBA119BC037CF1411D5A9B2A834BAC15B577E90F";
 
+    /// <summary>Lungimi de cheie incercate pentru seed scurt, in ordine.</summary>
+    public static readonly int[] ShortLengths = { 16, 64, 8 };
+
     private struct Pt
     {
         public BigInteger X;
@@ -194,11 +197,9 @@ public static class SeedKey
         return sig;
     }
 
-    /// <summary>Cheie de 16 octeti pentru seed de 8 octeti (EZS cu seed scurt). Pastreaza algoritmul.</summary>
-    public static byte[] ComputeShort(byte[] seed8, int variant = 0)
+    /// <summary>Umple un seed de 8 octeti la 32, dupa varianta de umplere.</summary>
+    public static byte[] PadShort(byte[] seed8, int variant)
     {
-        if (seed8.Length != 8) return Array.Empty<byte>();
-
         var msg = new byte[32];
         switch (variant)
         {
@@ -212,14 +213,29 @@ public static class SeedKey
                 Buffer.BlockCopy(SHA512.HashData(seed8), 0, msg, 0, 32);
                 break;
         }
+        return msg;
+    }
 
-        var sig = Compute(msg);
+    /// <summary>Cheie de lungimea ceruta dintr-un seed scurt (8 octeti), cu varianta de umplere data.</summary>
+    public static byte[] ForLength(byte[] seed, int keyLen, int variant)
+    {
+        if (seed.Length == 32) return Compute(seed);
+        if (seed.Length != 8) return Array.Empty<byte>();
+        if (keyLen is not (8 or 16 or 64)) return Array.Empty<byte>();
+
+        var sig = Compute(PadShort(seed, variant));
         if (sig.Length == 0) return Array.Empty<byte>();
 
-        var key = new byte[16];
-        Buffer.BlockCopy(sig, 0, key, 0, 16);
+        var key = new byte[keyLen];
+        Buffer.BlockCopy(sig, 0, key, 0, keyLen);
         return key;
     }
+
+    /// <summary>Cheie de 16 octeti pentru seed de 8 octeti (EZS cu seed scurt).</summary>
+    public static byte[] ComputeShort(byte[] seed8, int variant = 0) => ForLength(seed8, 16, variant);
+
+    /// <summary>Cheie de 64 octeti pentru seed de 8 octeti, cu umplere.</summary>
+    public static byte[] ComputePadded(byte[] seed8, int variant) => ForLength(seed8, 64, variant);
 
     /// <summary>Calculeaza cheia dintr-un seed hex; intoarce hex majuscul sau gol.</summary>
     public static string ComputeHex(string seedHex)
